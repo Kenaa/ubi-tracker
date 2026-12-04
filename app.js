@@ -115,7 +115,7 @@ async function flush(d) {
   saving[d] = true; const body = pending[d];
   const { error } = await sb.from("entries").upsert({ day: d, data: body, updated_at: new Date().toISOString() });
   if (!error) { if (pending[d] === body) delete pending[d]; cache(); setSync("Synced"); }
-  else setSync(navigator.onLine ? "Couldn't save, will retry" : "Offline, saved on this phone");
+  else setSync(!navigator.onLine ? "Offline, saved on this phone" : "Couldn't save: " + String(error.message || error.code || "unknown").slice(0, 120));
   const again = saving[d] === "again"; saving[d] = false;
   if (again || (pending[d] && !error)) setTimeout(() => flush(d), 300);
   if (d === cur) render();
@@ -124,7 +124,11 @@ async function pull() {
   if (!sb || !signedIn) return;
   setSync("Syncing…");
   const { data, error } = await sb.from("entries").select("day,data").order("day");
-  if (error) { setSync(navigator.onLine ? "Couldn't reach the server" : "Offline, saved on this phone"); return; }
+  if (error) {
+    console.error("Supabase load error", error);
+    setSync(!navigator.onLine ? "Offline, saved on this phone" : "Server error: " + String(error.message || error.code || "unknown").slice(0, 120));
+    return;
+  }
   for (const row of data) {
     if (!pending[row.day] && row.data && typeof row.data === "object") entries[row.day] = row.data;
   }

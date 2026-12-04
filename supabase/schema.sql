@@ -20,5 +20,7 @@ create policy "signed in can insert" on public.entries for insert to authenticat
 create policy "signed in can update" on public.entries for update to authenticated using (true) with check (true);
 create policy "signed in can delete" on public.entries for delete to authenticated using (true);
 
--- Nobody who is signed out gets anything.
+-- Signed-in users may use the table; nobody who is signed out gets anything.
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on public.entries to authenticated;
 revoke all on public.entries from anon;
