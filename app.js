@@ -169,7 +169,13 @@ $("loginForm").onsubmit = async ev => {
   $("loginBtn").disabled = true; $("loginErr").textContent = "";
   const { error } = await sb.auth.signInWithPassword({ email: C.LOGIN_EMAIL, password: $("pass").value });
   $("loginBtn").disabled = false;
-  if (error) { $("loginErr").textContent = navigator.onLine ? "That passphrase didn't work." : "You're offline. Connect to sign in."; return; }
+  if (error) {
+    if (!navigator.onLine) { $("loginErr").textContent = "You're offline. Connect to sign in."; return; }
+    const m = String(error.message || error.code || "unknown error");
+    $("loginErr").textContent = /invalid login/i.test(m) ? "That passphrase didn't work. (Supabase: " + m + ")"
+      : "Couldn't sign in. Supabase says: " + m;
+    return;
+  }
   $("pass").value = "";
 };
 
