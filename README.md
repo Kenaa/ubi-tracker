@@ -1,1 +1,74 @@
-# ubi-tracker
+# Ubi's check-in
+
+A private daily tracker for PMS, PMDD, PME and mood. One quick check-in a day on the phone, synced between two people who share a passphrase.
+
+- **What it tracks:** the 21 symptoms and 3 impact questions of the DRSP (Daily Record of Severity of Problems), each rated 1 to 6, plus period flow, medication, notes and an optional self-harm check that shows support contacts.
+- **Sign-in:** one shared private account. You only type the passphrase.
+- **Data:** a Supabase database that only the signed-in account can read or write. Each day is cached on the phone, so logging works offline and syncs when back online.
+- **Phone:** installs to the home screen like an app.
+
+No build step: it is plain HTML, CSS and JavaScript.
+
+## One-time setup (about 10 minutes)
+
+### 1. Create the database (Supabase, free)
+
+1. Sign up at [supabase.com](https://supabase.com) and create a new project. Pick the region closest to you (Singapore or Mumbai for the Maldives).
+2. Open **SQL Editor > New query**, paste the contents of [`supabase/schema.sql`](supabase/schema.sql) and press **Run**.
+3. Open **Authentication > Sign In / Providers**:
+   - Turn **off** "Allow new users to sign up". This is what keeps everyone else out.
+   - Under Email, turn **off** "Confirm email".
+4. Open **Authentication > Users > Add user > Create new user**. Enter a made-up login such as `checkin@example.com` (it never receives mail, and it will be visible in this public repo, so don't use a personal address) and a long passphrase that you will share with Ubi (four or five random words works well). Tick "Auto confirm user".
+5. Open **Project Settings > API** and copy the **Project URL** and the **anon public** key.
+
+### 2. Fill in `config.js`
+
+Put the Project URL, the anon key and the login from step 4 into [`config.js`](config.js) and commit it. The anon key is meant to be public; the database rules are what protect the data. Never put the `service_role` key anywhere in this repo.
+
+### 3. Host it (GitHub Pages, free)
+
+This repo is public so GitHub Pages is free. That is safe: the code holds no data and no secrets. The site shows only a passphrase screen to anyone else, and the database refuses every request that isn't signed in with the shared account.
+
+Repo **Settings > Pages > Build and deployment**: Source "Deploy from a branch", branch `main`, folder `/ (root)`. The site appears at `https://<your-username>.github.io/ubi-tracker/` within a minute or two, and every push to `main` updates it.
+
+Alternatives that also work: **Netlify:** Add new site > Import an existing project > GitHub > pick `ubi-tracker`. Leave the build command empty and set the publish directory to `/`. Deploy.
+
+**Cloudflare Pages:** Workers & Pages > Create > Pages > Connect to Git > pick `ubi-tracker`. Framework preset: None, build command empty, output directory `/`. Deploy.
+
+Every push to `main` redeploys automatically.
+
+### 4. Put it on both phones
+
+Open the site address on each phone and sign in with the passphrase.
+
+- **iPhone (Safari):** Share button > Add to Home Screen.
+- **Android (Chrome):** menu > Add to Home screen (or Install app).
+
+It stays signed in, so Ubi only enters the passphrase once.
+
+## Day to day
+
+- Tap a number to rate, tap it again to clear. Everything saves as you go.
+- Use the arrows, the date, or the 4-week strip to fill in a missed day.
+- The cycle day counts from the first day of light, medium or heavy flow.
+- **Download backup** saves everything as a JSON file.
+
+## Changing the passphrase
+
+Supabase dashboard > Authentication > Users > the shared user > Reset password (or update it from the SQL editor). Then sign in again on both phones.
+
+## Files
+
+| File | What it is |
+| --- | --- |
+| `index.html`, `style.css`, `app.js` | The app |
+| `config.js` | Your Supabase settings |
+| `supabase/schema.sql` | Database table and access rules |
+| `sw.js`, `manifest.webmanifest`, `icons/` | Offline support and home-screen install |
+| `vendor/supabase-2.118.0.js` | Supabase client library (MIT licence), kept in the repo so the app loads offline |
+| `_headers` | Extra privacy headers on Netlify or Cloudflare Pages (GitHub Pages ignores it; the page itself also asks search engines not to index it) |
+
+## Roadmap
+
+- Insights: cycle calendar, which symptoms cluster in which phase, heads-up for likely hard days.
+- Doctor summary: a printable one-page report of the last two or three cycles.

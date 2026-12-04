@@ -1,0 +1,24 @@
+-- Run this once in Supabase: SQL Editor > New query > paste > Run.
+
+create table if not exists public.entries (
+  day        date primary key,
+  data       jsonb not null,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.entries enable row level security;
+
+-- Only a signed-in user can read or write. With sign-ups turned off,
+-- the shared account you create by hand is the only user that can exist.
+drop policy if exists "signed in can read"   on public.entries;
+drop policy if exists "signed in can insert" on public.entries;
+drop policy if exists "signed in can update" on public.entries;
+drop policy if exists "signed in can delete" on public.entries;
+
+create policy "signed in can read"   on public.entries for select to authenticated using (true);
+create policy "signed in can insert" on public.entries for insert to authenticated with check (true);
+create policy "signed in can update" on public.entries for update to authenticated using (true) with check (true);
+create policy "signed in can delete" on public.entries for delete to authenticated using (true);
+
+-- Nobody who is signed out gets anything.
+revoke all on public.entries from anon;

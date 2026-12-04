@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#a3123a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Check-in">
+<meta name="robots" content="noindex,nofollow">
+<title>Ubi's check-in</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<!-- Sign-in screen -->
+<div id="login" class="login" hidden>
+ <form id="loginForm" class="card">
+  <div class="mark" aria-hidden="true"></div>
+  <h1>Ubi's check-in</h1>
+  <p class="hint">Enter the shared passphrase to open the tracker.</p>
+  <label class="f" for="pass">Passphrase</label>
+  <input type="password" id="pass" autocomplete="current-password" required>
+  <button type="submit" class="primary" id="loginBtn">Open</button>
+  <p class="err" id="loginErr" role="alert"></p>
+ </form>
+</div>
+
+<!-- App -->
+<div id="app" hidden>
+<header>
+ <div class="wrap">
+  <h1><span>Ubi's daily check-in</span><span id="sync">Connecting…</span></h1>
+  <div class="datebar">
+   <button class="nav" id="prev" aria-label="Previous day">‹</button>
+   <div class="dlabel"><b id="dbig">Today</b><span id="dsub"></span>
+    <input type="date" id="dpick" aria-label="Pick a date"></div>
+   <button class="nav" id="next" aria-label="Next day">›</button>
+  </div>
+  <div class="strip" id="strip" aria-label="Last 28 days"></div>
+  <div class="striplbl"><span>4 weeks ago</span><span>Darker = harder day · dot = period</span><span>Today</span></div>
+ </div>
+</header>
+
+<main class="wrap">
+ <section>
+  <h2>Period</h2>
+  <p class="hint">Flow on this day. Tap again to clear.</p>
+  <div class="chips" id="flow"></div>
+ </section>
+ <div id="groups"></div>
+ <section>
+  <h2>Anything else</h2>
+  <label class="f" for="meds">Medication or supplements taken</label>
+  <input type="text" id="meds" placeholder="e.g. ibuprofen, magnesium" autocomplete="off">
+  <label class="f" for="notes">Notes</label>
+  <textarea id="notes" placeholder="What happened today, triggers, what helped"></textarea>
+  <label class="check"><input type="checkbox" id="sh"> Thoughts of harming myself today</label>
+  <div class="care" id="care">
+   <p><b>You don't have to sit with this alone.</b> Reach out to someone you trust right now.</p>
+   <p>If you are in danger, call emergency services or go to the nearest emergency room.</p>
+   <p>Helplines by country: <a href="https://findahelpline.com" target="_blank" rel="noopener">findahelpline.com</a></p>
+  </div>
+  <p class="done" id="saved"></p>
+ </section>
+ <div class="foot">
+  <button id="backup">Download backup</button>
+  <button id="logout">Sign out</button>
+ </div>
+</main>
+</div>
+
+<script src="config.js"></script>
+<script src="vendor/supabase-2.118.0.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
