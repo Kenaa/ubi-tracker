@@ -30,7 +30,7 @@ const today = () => ymd(new Date());
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 const C = window.UBI_CONFIG || {};
-const configured = C.SUPABASE_URL && !C.SUPABASE_URL.includes("YOUR-") && C.SUPABASE_ANON_KEY && C.LOGIN_EMAIL;
+const configured = C.SUPABASE_URL && !C.SUPABASE_URL.includes("YOUR-") && C.SUPABASE_ANON_KEY && !C.SUPABASE_ANON_KEY.includes("YOUR-");
 const sb = configured ? window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, storageKey: "ubi.auth" }
 }) : null;
@@ -167,12 +167,12 @@ $("loginForm").onsubmit = async ev => {
   ev.preventDefault();
   if (!sb) return;
   $("loginBtn").disabled = true; $("loginErr").textContent = "";
-  const { error } = await sb.auth.signInWithPassword({ email: C.LOGIN_EMAIL, password: $("pass").value });
+  const { error } = await sb.auth.signInWithPassword({ email: $("email").value.trim().toLowerCase(), password: $("pass").value });
   $("loginBtn").disabled = false;
   if (error) {
     if (!navigator.onLine) { $("loginErr").textContent = "You're offline. Connect to sign in."; return; }
     const m = String(error.message || error.code || "unknown error");
-    $("loginErr").textContent = /invalid login/i.test(m) ? "That passphrase didn't work. (Supabase: " + m + ")"
+    $("loginErr").textContent = /invalid login/i.test(m) ? "That email and password didn't match. (Supabase: " + m + ")"
       : "Couldn't sign in. Supabase says: " + m;
     return;
   }

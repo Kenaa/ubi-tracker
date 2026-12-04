@@ -22,10 +22,12 @@
  <form id="loginForm" class="card">
   <div class="mark" aria-hidden="true"></div>
   <h1>Ubi's check-in</h1>
-  <p class="hint">Enter the shared passphrase to open the tracker.</p>
-  <label class="f" for="pass">Passphrase</label>
+  <p class="hint">Sign in with your account.</p>
+  <label class="f" for="email">Email</label>
+  <input type="email" id="email" autocomplete="username" inputmode="email" autocapitalize="off" required>
+  <label class="f" for="pass">Password</label>
   <input type="password" id="pass" autocomplete="current-password" required>
-  <button type="submit" class="primary" id="loginBtn">Open</button>
+  <button type="submit" class="primary" id="loginBtn">Sign in</button>
   <p class="err" id="loginErr" role="alert"></p>
  </form>
 </div>

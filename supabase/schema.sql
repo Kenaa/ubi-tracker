@@ -9,7 +9,7 @@ create table if not exists public.entries (
 alter table public.entries enable row level security;
 
 -- Only a signed-in user can read or write. With sign-ups turned off,
--- the shared account you create by hand is the only user that can exist.
+-- the accounts you add by hand are the only users that can exist.
 drop policy if exists "signed in can read"   on public.entries;
 drop policy if exists "signed in can insert" on public.entries;
 drop policy if exists "signed in can update" on public.entries;

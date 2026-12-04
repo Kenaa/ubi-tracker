@@ -1,10 +1,10 @@
 # Ubi's check-in
 
-A private daily tracker for PMS, PMDD, PME and mood. One quick check-in a day on the phone, synced between two people who share a passphrase.
+A private daily tracker for PMS, PMDD, PME and mood. One quick check-in a day on the phone, synced between the people who have an account.
 
 - **What it tracks:** the 21 symptoms and 3 impact questions of the DRSP (Daily Record of Severity of Problems), each rated 1 to 6, plus period flow, medication, notes and an optional self-harm check that shows support contacts.
-- **Sign-in:** one shared private account. You only type the passphrase.
-- **Data:** a Supabase database that only the signed-in account can read or write. Each day is cached on the phone, so logging works offline and syncs when back online.
+- **Sign-in:** email and password. Only accounts you add by hand in Supabase exist; sign-ups are switched off.
+- **Data:** a Supabase database that only signed-in accounts can read or write. Each day is cached on the phone, so logging works offline and syncs when back online.
 - **Phone:** installs to the home screen like an app.
 
 No build step: it is plain HTML, CSS and JavaScript.
@@ -18,16 +18,16 @@ No build step: it is plain HTML, CSS and JavaScript.
 3. Open **Authentication > Sign In / Providers**:
    - Turn **off** "Allow new users to sign up". This is what keeps everyone else out.
    - Under Email, turn **off** "Confirm email".
-4. Open **Authentication > Users > Add user > Create new user**. Enter a made-up login such as `checkin@example.com` (it never receives mail, and it will be visible in this public repo, so don't use a personal address) and a long passphrase that you will share with Ubi (four or five random words works well). Tick "Auto confirm user".
+4. Open **Authentication > Users > Add user > Create new user** once for each person, with their email and a strong password. Tick "Auto confirm user". Every account you add here can see all the entries.
 5. Open **Project Settings > API** and copy the **Project URL** and the **anon public** key.
 
 ### 2. Fill in `config.js`
 
-Put the Project URL, the anon key and the login from step 4 into [`config.js`](config.js) and commit it. The anon key is meant to be public; the database rules are what protect the data. Never put the `service_role` key anywhere in this repo.
+Put the Project URL and the publishable (or anon) key into [`config.js`](config.js) and commit it. The anon key is meant to be public; the database rules are what protect the data. Never put the `service_role` key anywhere in this repo.
 
 ### 3. Host it (GitHub Pages, free)
 
-This repo is public so GitHub Pages is free. That is safe: the code holds no data and no secrets. The site shows only a passphrase screen to anyone else, and the database refuses every request that isn't signed in with the shared account.
+This repo is public so GitHub Pages is free. That is safe: the code holds no data and no secrets. The site shows only a sign-in screen to anyone else, and the database refuses every request that isn't signed in with one of your accounts. Emails and passwords are never stored in this repo.
 
 Repo **Settings > Pages > Build and deployment**: Source "Deploy from a branch", branch `main`, folder `/ (root)`. The site appears at `https://<your-username>.github.io/ubi-tracker/` within a minute or two, and every push to `main` updates it.
 
@@ -39,12 +39,12 @@ Every push to `main` redeploys automatically.
 
 ### 4. Put it on both phones
 
-Open the site address on each phone and sign in with the passphrase.
+Open the site address on each phone and sign in with that person's email and password.
 
 - **iPhone (Safari):** Share button > Add to Home Screen.
 - **Android (Chrome):** menu > Add to Home screen (or Install app).
 
-It stays signed in, so Ubi only enters the passphrase once.
+It stays signed in, so each person only signs in once per phone.
 
 ## Day to day
 
@@ -53,9 +53,9 @@ It stays signed in, so Ubi only enters the passphrase once.
 - The cycle day counts from the first day of light, medium or heavy flow.
 - **Download backup** saves everything as a JSON file.
 
-## Changing the passphrase
+## Changing a password
 
-Supabase dashboard > Authentication > Users > the shared user > Reset password (or update it from the SQL editor). Then sign in again on both phones.
+Supabase dashboard > Authentication > Users > the user > Send password recovery, or delete and re-add the user. Then sign in again on that phone.
 
 ## Files
 
