@@ -41,7 +41,7 @@ header h1{margin:0;font-size:15px;font-weight:600;opacity:.85;display:flex;justi
 .tabs button[aria-pressed=true]{background:#fff;color:var(--band)}
 
 /* cycle report */
-#monthMain{--s1:light-dark(#257de0,#338ced);--s2:light-dark(#f47230,#e76624);--s3:light-dark(#00b894,#00a888);--s4:light-dark(#f2a600,#d28e05);
+#monthMain,#yearMain{--s1:light-dark(#257de0,#338ced);--s2:light-dark(#f47230,#e76624);--s3:light-dark(#00b894,#00a888);--s4:light-dark(#f2a600,#d28e05);
  --grid:light-dark(#eee6e9,#2e2429);--phM:light-dark(rgba(163,18,58,.10),rgba(232,87,123,.16));--phO:light-dark(rgba(0,0,0,.04),rgba(255,255,255,.05));
  --phL:light-dark(rgba(80,40,60,.09),rgba(255,255,255,.09))}
 .cyhead{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;padding:18px 0 4px;flex-wrap:wrap}
@@ -94,6 +94,8 @@ table.days{width:100%;border-collapse:collapse;font-size:13px;margin-bottom:8px}
 .days tr{cursor:pointer}
 .days tr.nolog td{color:var(--soft)}
 .days td:first-child{white-space:nowrap}
+.ytab td:not(:first-child),.ytab th:not(:first-child){text-align:right}
+.ytab tr{cursor:default}
 .cmp p.soft{font-size:14px;margin:4px 0}
 .days td:nth-child(2),.days td:nth-child(4){text-align:right;font-variant-numeric:tabular-nums}
 .pc{font-size:11px;font-weight:600;padding:1px 6px;border-radius:8px;white-space:nowrap}
