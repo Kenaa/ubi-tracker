@@ -2,7 +2,7 @@
 
 A private daily tracker for PMS, PMDD, PME and mood. One quick check-in a day on the phone, synced between the people who have an account.
 
-- **What it tracks:** the 21 symptoms and 3 impact questions of the DRSP (Daily Record of Severity of Problems), each rated 1 to 6, plus period flow, conflicts with people and stress (money, work, family, relationship, health; same 1 to 6 scale), self-care (sleep, exercise, meals), unhealthy habits (smoking, drinking, diet, caffeine), one-tap medication and supplements (with a list you can add to), notes and an optional self-harm check that shows support contacts.
+- **What it tracks:** 20 of the 21 symptoms and the 3 impact questions of the DRSP (Daily Record of Severity of Problems), each rated 1 to 6 (its conflict item is covered by the stress section), plus period flow, stress and conflict (one 1 to 6 rating plus what caused it), daily habits (sleep, exercise, meals; smoking, drinking, diet, caffeine), one-tap medication and supplements (with a list you can add to), notes and an optional self-harm check that shows support contacts.
 - **Sign-in:** email and password. Only accounts you add by hand in Supabase exist; sign-ups are switched off.
 - **Data:** a Supabase database that only signed-in accounts can read or write. Each day is cached on the phone, so logging works offline and syncs when back online.
 - **Phone:** installs to the home screen like an app.

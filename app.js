@@ -7,7 +7,7 @@ const GROUPS = [
     ["sad", "Sad, down or blue"], ["hopeless", "Hopeless"], ["worthless", "Worthless or guilty"],
     ["anxious", "Anxious, tense or on edge"], ["swings", "Mood swings or suddenly tearful"],
     ["rejection", "Sensitive to rejection"], ["irritable", "Angry or irritable"],
-    ["conflict", "Conflicts with others"], ["overwhelmed", "Overwhelmed, can't cope"], ["outofcontrol", "Out of control"]]],
+    ["overwhelmed", "Overwhelmed, can't cope"], ["outofcontrol", "Out of control"]]],
   ["Mind and energy", "", [
     ["interest", "Less interest in usual things"], ["focus", "Hard to concentrate"], ["tired", "Tired or low energy"],
     ["sleepmore", "Slept more, napped, hard to get up"], ["insomnia", "Trouble falling or staying asleep"],
@@ -19,15 +19,17 @@ const GROUPS = [
     ["impWork", "Work, study or home tasks"], ["impSocial", "Hobbies or social life"], ["impRel", "Relationships"]]]
 ];
 const KEYS = GROUPS.flatMap(g => g[2].map(i => i[0]));
-// Rated on the same 1-6 scale, stored in e.r, but kept out of the DRSP score.
-const CONFLICTS = ["Conflicts with people", "How serious was any argument or tension today with… Leave blank if none.", [
-  ["cfPartner", "Partner"], ["cfFamily", "Family"], ["cfFriends", "Friends"], ["cfWork", "Work or school"], ["cfOther", "Someone else"]]];
-const STRESS = ["Stress", "How stressed were you today about… Leave blank if not at all.", [
-  ["stMoney", "Money"], ["stWork", "Work or study"], ["stFamily", "Family"], ["stRel", "Relationship"],
-  ["stHealth", "Health"], ["stOther", "Something else"]]];
-const CF_KEYS = [...CONFLICTS[2], ...STRESS[2]].map(i => i[0]);
-const LABEL = Object.fromEntries([...GROUPS, CONFLICTS, STRESS].flatMap(g => g[2]));
+// One stress rating (1-6, kept out of the DRSP score) plus what caused it.
+const STRESS_KEY = "stress";
+// Earlier versions rated each conflict or stress area separately (and DRSP
+// "conflict"); those keys are only read, so old days still show them.
+const LEGACY = [["conflict", "Conflicts with others"], ["cfPartner", "Conflict: partner"], ["cfFamily", "Conflict: family"],
+  ["cfFriends", "Conflict: friends"], ["cfWork", "Conflict: work or school"], ["cfOther", "Conflict: someone else"],
+  ["stMoney", "Money"], ["stWork", "Work or study"], ["stFamily", "Family"], ["stRel", "Relationship"], ["stHealth", "Health"], ["stOther", "Something else"]];
+const CF_KEYS = [STRESS_KEY, ...LEGACY.map(i => i[0])];
 const TOGGLES = {
+  causes: [["argument", "Argument or conflict"], ["money", "Money"], ["work", "Work or study"], ["family", "Family"],
+    ["partner", "Partner or relationship"], ["friends", "Friends"], ["health", "Health"], ["other", "Something else"]],
   selfcare: [["sleep", "Slept 6–8 hours"], ["exercise", "Exercised"], ["meals", "Balanced meals"]],
   habits: [["smoking", "Smoking or vaping"], ["drinking", "Drinking alcohol"], ["diet", "Junk food or poor diet"],
     ["caffeine", "Too much caffeine"]]
@@ -97,7 +99,9 @@ const scaleGroup = ([t, h, items]) => `<section><h2>${t}</h2>${h ? `<p class="hi
  ${items.map(([k, l]) => `<div class="row" role="group" aria-label="${l}"><div class="q">${l}</div><div class="scale" data-k="${k}">${
    [1, 2, 3, 4, 5, 6].map(n => `<button type="button" data-v="${n}" aria-label="${n}, ${SCALE[n - 1]}">${n}</button>`).join("")}</div></div>`).join("")}</section>`;
 $("groups").innerHTML = GROUPS.map(scaleGroup).join("");
-$("conflicts").innerHTML = scaleGroup(CONFLICTS) + scaleGroup(STRESS);
+$("stressScale").innerHTML = `<div class="legend"><span>1 ${SCALE[0].toLowerCase()}</span><span>6 ${SCALE[5].toLowerCase()}</span></div>
+ <div class="scale" data-k="${STRESS_KEY}" role="group" aria-label="Stress or conflict today">${[1, 2, 3, 4, 5, 6].map(n =>
+  `<button type="button" data-v="${n}" aria-label="${n}, ${SCALE[n - 1]}">${n}</button>`).join("")}</div>`;
 $("flow").innerHTML = FLOWS.map(([k, l]) => `<button type="button" data-f="${k}">${l}</button>`).join("");
 for (const t in TOGGLES) $(t).innerHTML = TOGGLES[t].map(([k, l]) => `<button type="button" data-t="${t}" data-i="${k}">${l}</button>`).join("");
 let editMeds = false;
@@ -186,10 +190,10 @@ function renderMonth() {
     ["Days logged", `<b>${logged.length}</b> of ${list.length}`],
     ["Average symptom score", `<b>${avg}</b> (1–6)`],
     ["Period days", `<b>${count(e => ["light", "medium", "heavy"].includes(e.flow))}</b>`],
-    ["Days with conflict", `<b>${count(e => CONFLICTS[2].some(([k]) => e.r?.[k]))}</b>`],
-    ["Days with stress", `<b>${count(e => STRESS[2].some(([k]) => e.r?.[k]))}</b>`],
-    ["Self-care", tally("selfcare") || "none logged"],
-    ["Unhealthy habits", tally("habits") || "none logged"],
+    ["Stressful days", `<b>${count(e => CF_KEYS.some(k => e.r?.[k]) || Object.values(e.causes || {}).some(Boolean))}</b>`],
+    ["Stress causes", tally("causes") || "none logged"],
+    ["Healthy habits", tally("selfcare") || "none logged"],
+    ["Less healthy", tally("habits") || "none logged"],
     ["Medication", Object.entries(medCount).map(([x, n]) => `${esc(x)} <b>${n}</b>`).join(", ") || "none logged"]
   ];
   let h = `<section class="msum"><h2>Month at a glance</h2><dl>${sum.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl></section>`;
@@ -201,10 +205,9 @@ function renderMonth() {
     const sc = score(e), lines = [
       ["Symptoms", rated(e, GROUPS.slice(0, 3).flatMap(g => g[2]), 3)],
       ["Impact", rated(e, GROUPS[3][2], 3)],
-      ["Conflict", rated(e, CONFLICTS[2])],
-      ["Stress", rated(e, STRESS[2])],
-      ["Self-care", ticked(e, "selfcare")],
-      ["Habits", ticked(e, "habits")],
+      ["Stress", [e.r?.[STRESS_KEY] ? `<b>${e.r[STRESS_KEY]}</b>` : "", ticked(e, "causes"), rated(e, LEGACY)].filter(Boolean).join(" · ")],
+      ["Healthy", ticked(e, "selfcare")],
+      ["Less healthy", ticked(e, "habits")],
       ["Meds", [...(e.medsTaken || []), ...(e.meds ? [e.meds] : [])].map(esc).join(", ")],
       ["Notes", e.notes ? esc(e.notes) : ""]
     ].filter(x => x[1]);
