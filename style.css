@@ -72,6 +72,10 @@ h2{font-size:20px;margin:0 0 2px;line-height:1.2}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chips button{min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--line);background:var(--blush);font-weight:600}
 .chips button.on{background:var(--berry);border-color:var(--berry);color:#fff}
+.part{padding:30px 0 0}
+.part h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--berry)}
+.part .hint{margin:4px 0 0}
+#causeRows{margin-top:8px}
 .sub{font-weight:600;margin:14px 0 8px}
 .h2row{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 button.link{border:0;background:none;color:var(--berry);font-weight:600;padding:8px 0;min-height:44px;flex:none}

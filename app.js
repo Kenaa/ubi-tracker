@@ -1,13 +1,14 @@
 "use strict";
 {
 const SCALE = ["Not at all", "Minimal", "Mild", "Moderate", "Severe", "Extreme"];
-// Items follow the Daily Record of Severity of Problems (DRSP), rated 1-6.
+// Clinical core: the Daily Record of Severity of Problems (DRSP), rated 1-6,
+// which maps onto the DSM-5 PMDD criteria. Keep all 24 items intact.
 const GROUPS = [
   ["Mood and emotions", "How strongly did you feel this today?", [
     ["sad", "Sad, down or blue"], ["hopeless", "Hopeless"], ["worthless", "Worthless or guilty"],
     ["anxious", "Anxious, tense or on edge"], ["swings", "Mood swings or suddenly tearful"],
     ["rejection", "Sensitive to rejection"], ["irritable", "Angry or irritable"],
-    ["overwhelmed", "Overwhelmed, can't cope"], ["outofcontrol", "Out of control"]]],
+    ["conflict", "Conflicts with others"], ["overwhelmed", "Overwhelmed, can't cope"], ["outofcontrol", "Out of control"]]],
   ["Mind and energy", "", [
     ["interest", "Less interest in usual things"], ["focus", "Hard to concentrate"], ["tired", "Tired or low energy"],
     ["sleepmore", "Slept more, napped, hard to get up"], ["insomnia", "Trouble falling or staying asleep"],
@@ -19,21 +20,26 @@ const GROUPS = [
     ["impWork", "Work, study or home tasks"], ["impSocial", "Hobbies or social life"], ["impRel", "Relationships"]]]
 ];
 const KEYS = GROUPS.flatMap(g => g[2].map(i => i[0]));
-// One stress rating (1-6, kept out of the DRSP score) plus what caused it.
-const STRESS_KEY = "stress";
-// Earlier versions rated each conflict or stress area separately (and DRSP
-// "conflict"); those keys are only read, so old days still show them.
-const LEGACY = [["conflict", "Conflicts with others"], ["cfPartner", "Conflict: partner"], ["cfFamily", "Conflict: family"],
-  ["cfFriends", "Conflict: friends"], ["cfWork", "Conflict: work or school"], ["cfOther", "Conflict: someone else"],
-  ["stMoney", "Money"], ["stWork", "Work or study"], ["stFamily", "Family"], ["stRel", "Relationship"], ["stHealth", "Health"], ["stOther", "Something else"]];
-const CF_KEYS = [STRESS_KEY, ...LEGACY.map(i => i[0])];
+// Additional categories (not part of the DRSP, kept out of its score).
+// Stress: pick causes, then rate each one 1-6 (stored as r.sc_<cause>).
+const STRESS_CAUSES = [["money", "Money"], ["work", "Work or study"], ["family", "Family"],
+  ["partner", "Partner or relationship"], ["friends", "Friends"], ["health", "Health"], ["other", "Something else"]];
+const SC = k => "sc_" + k;
 const TOGGLES = {
-  causes: [["argument", "Argument or conflict"], ["money", "Money"], ["work", "Work or study"], ["family", "Family"],
-    ["partner", "Partner or relationship"], ["friends", "Friends"], ["health", "Health"], ["other", "Something else"]],
-  selfcare: [["sleep", "Slept 6–8 hours"], ["exercise", "Exercised"], ["meals", "Balanced meals"]],
+  stressCauses: STRESS_CAUSES,
+  selfcare: [["exercise", "Exercised"], ["meals", "Balanced meals"]],
   habits: [["smoking", "Smoking or vaping"], ["drinking", "Drinking alcohol"], ["diet", "Junk food or poor diet"],
     ["caffeine", "Too much caffeine"]]
 };
+// Fields from earlier versions: no longer asked, only read so old days still show.
+const LEGACY = [["stress", "Overall"], ["cfPartner", "Conflict: partner"], ["cfFamily", "Conflict: family"],
+  ["cfFriends", "Conflict: friends"], ["cfWork", "Conflict: work or school"], ["cfOther", "Conflict: someone else"],
+  ["stMoney", "Money"], ["stWork", "Work or study"], ["stFamily", "Family"], ["stRel", "Relationship"], ["stHealth", "Health"], ["stOther", "Something else"]];
+const LEGACY_TOGGLES = {
+  causes: [["argument", "Argument or conflict"], ...STRESS_CAUSES],
+  selfcare: [["sleep", "Slept 6–8 hours"]]
+};
+const CF_KEYS = [...STRESS_CAUSES.map(([k]) => SC(k)), ...LEGACY.map(i => i[0])];
 const DEFAULT_MEDS = ["Magnesium 350 mg", "Creatine 5 g", "Fluoxetine 20 mg", "Quetiapine 25 mg"];
 const FLOWS = [["none", "None"], ["spotting", "Spotting"], ["light", "Light"], ["medium", "Medium"], ["heavy", "Heavy"]];
 
@@ -94,15 +100,22 @@ function medList() {
 }
 
 // ---------- build form ----------
+const setHTML = (id, h) => { const el = $(id); if (el) el.innerHTML = h; };
+const scaleRow = (k, l) => `<div class="row" role="group" aria-label="${l}"><div class="q">${l}</div><div class="scale" data-k="${k}">${
+  [1, 2, 3, 4, 5, 6].map(n => `<button type="button" data-v="${n}" aria-label="${n}, ${SCALE[n - 1]}">${n}</button>`).join("")}</div></div>`;
 const scaleGroup = ([t, h, items]) => `<section><h2>${t}</h2>${h ? `<p class="hint">${h}</p>` : ""}
  <div class="legend"><span>1 ${SCALE[0].toLowerCase()}</span><span>6 ${SCALE[5].toLowerCase()}</span></div>
- ${items.map(([k, l]) => `<div class="row" role="group" aria-label="${l}"><div class="q">${l}</div><div class="scale" data-k="${k}">${
-   [1, 2, 3, 4, 5, 6].map(n => `<button type="button" data-v="${n}" aria-label="${n}, ${SCALE[n - 1]}">${n}</button>`).join("")}</div></div>`).join("")}</section>`;
-$("groups").innerHTML = GROUPS.map(scaleGroup).join("");
-const setHTML = (id, h) => { const el = $(id); if (el) el.innerHTML = h; };
-setHTML("stressScale", `<div class="legend"><span>1 ${SCALE[0].toLowerCase()}</span><span>6 ${SCALE[5].toLowerCase()}</span></div>
- <div class="scale" data-k="${STRESS_KEY}" role="group" aria-label="Stress or conflict today">${[1, 2, 3, 4, 5, 6].map(n =>
-  `<button type="button" data-v="${n}" aria-label="${n}, ${SCALE[n - 1]}">${n}</button>`).join("")}</div>`);
+ ${items.map(([k, l]) => scaleRow(k, l)).join("")}</section>`;
+setHTML("groups", GROUPS.map(scaleGroup).join(""));
+function renderCauseRows(e) {
+  const picked = STRESS_CAUSES.filter(([k]) => e.stressCauses?.[k]);
+  const el = $("causeRows"); if (!el) return;
+  const want = picked.map(([k]) => k).join();
+  if (el.dataset.keys === want) return;
+  el.dataset.keys = want;
+  el.innerHTML = picked.length ? `<div class="legend"><span>1 ${SCALE[0].toLowerCase()}</span><span>6 ${SCALE[5].toLowerCase()}</span></div>` +
+    picked.map(([k, l]) => scaleRow(SC(k), l)).join("") : "";
+}
 $("flow").innerHTML = FLOWS.map(([k, l]) => `<button type="button" data-f="${k}">${l}</button>`).join("");
 for (const t in TOGGLES) setHTML(t, TOGGLES[t].map(([k, l]) => `<button type="button" data-t="${t}" data-i="${k}">${l}</button>`).join(""));
 let editMeds = false;
@@ -126,6 +139,7 @@ function render() {
   $("dsub").textContent = d.toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }) + (cd ? " · cycle day " + cd : "");
   $("dpick").value = cur; $("dpick").max = t;
   $("next").disabled = cur >= t;
+  renderCauseRows(e);
   document.querySelectorAll(".scale").forEach(s => {
     const v = e.r?.[s.dataset.k];
     s.querySelectorAll("button").forEach(b => {
@@ -164,7 +178,11 @@ let view = "day", month = cur.slice(0, 7);
 const FLOW_LABEL = Object.fromEntries(FLOWS);
 const rated = (e, items, min = 1) => items.filter(([k]) => e.r?.[k] >= min).sort((a, b) => e.r[b[0]] - e.r[a[0]])
   .map(([k, l]) => `${esc(l)} <b>${e.r[k]}</b>`).join(", ");
-const ticked = (e, t) => TOGGLES[t].filter(([k]) => e[t]?.[k]).map(([, l]) => esc(l)).join(", ");
+const ticked = (e, t) => [...(TOGGLES[t] || []), ...(LEGACY_TOGGLES[t] || [])].filter(([k]) => e[t]?.[k]).map(([, l]) => esc(l)).join(", ");
+const stressLine = e => [
+  STRESS_CAUSES.filter(([k]) => e.stressCauses?.[k]).sort((a, b) => (e.r?.[SC(b[0])] || 0) - (e.r?.[SC(a[0])] || 0))
+    .map(([k, l]) => esc(l) + (e.r?.[SC(k)] ? ` <b>${e.r[SC(k)]}</b>` : "")).join(", "),
+  ticked(e, "causes"), rated(e, LEGACY)].filter(Boolean).join(" · ");
 function setView(v) {
   view = v;
   $("tabDay").setAttribute("aria-pressed", v === "day"); $("tabMonth").setAttribute("aria-pressed", v === "month");
@@ -191,8 +209,11 @@ function renderMonth() {
     ["Days logged", `<b>${logged.length}</b> of ${list.length}`],
     ["Average symptom score", `<b>${avg}</b> (1–6)`],
     ["Period days", `<b>${count(e => ["light", "medium", "heavy"].includes(e.flow))}</b>`],
-    ["Stressful days", `<b>${count(e => CF_KEYS.some(k => e.r?.[k]) || Object.values(e.causes || {}).some(Boolean))}</b>`],
-    ["Stress causes", tally("causes") || "none logged"],
+    ["Stressful days", `<b>${count(e => CF_KEYS.some(k => e.r?.[k]) || ["stressCauses", "causes"].some(t => Object.values(e[t] || {}).some(Boolean)))}</b>`],
+    ["Stress causes", STRESS_CAUSES.map(([k, l]) => {
+      const ds = logged.filter(d => entries[d].stressCauses?.[k]), rs = ds.map(d => entries[d].r?.[SC(k)]).filter(Number.isFinite);
+      return ds.length ? `${esc(l)} <b>${ds.length}</b>` + (rs.length ? ` (avg ${(rs.reduce((a, b) => a + b, 0) / rs.length).toFixed(1)})` : "") : "";
+    }).filter(Boolean).join(", ") || "none logged"],
     ["Healthy habits", tally("selfcare") || "none logged"],
     ["Less healthy", tally("habits") || "none logged"],
     ["Medication", Object.entries(medCount).map(([x, n]) => `${esc(x)} <b>${n}</b>`).join(", ") || "none logged"]
@@ -206,7 +227,7 @@ function renderMonth() {
     const sc = score(e), lines = [
       ["Symptoms", rated(e, GROUPS.slice(0, 3).flatMap(g => g[2]), 3)],
       ["Impact", rated(e, GROUPS[3][2], 3)],
-      ["Stress", [e.r?.[STRESS_KEY] ? `<b>${e.r[STRESS_KEY]}</b>` : "", ticked(e, "causes"), rated(e, LEGACY)].filter(Boolean).join(" · ")],
+      ["Stress", stressLine(e)],
       ["Healthy", ticked(e, "selfcare")],
       ["Less healthy", ticked(e, "habits")],
       ["Meds", [...(e.medsTaken || []), ...(e.meds ? [e.meds] : [])].map(esc).join(", ")],
@@ -260,7 +281,10 @@ document.addEventListener("click", ev => {
   else if (b.dataset.f) { const f = b.dataset.f; change(e => { e.flow = e.flow === f ? "" : f; }); }
   else if (b.dataset.t) {
     const t = b.dataset.t, i = b.dataset.i;
-    change(e => { e[t] = { ...(e[t] || {}) }; if (e[t][i]) delete e[t][i]; else e[t][i] = true; });
+    change(e => {
+      e[t] = { ...(e[t] || {}) };
+      if (e[t][i]) { delete e[t][i]; if (t === "stressCauses") delete e.r[SC(i)]; } else e[t][i] = true;
+    });
   }
   else if (b.dataset.m) {
     const m = b.dataset.m;
