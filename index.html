@@ -55,10 +55,30 @@
   <div class="chips" id="flow"></div>
  </section>
  <div id="groups"></div>
+ <div id="conflicts"></div>
+ <section>
+  <h2>Self-care</h2>
+  <p class="hint">Tap what you managed today.</p>
+  <div class="chips" id="selfcare"></div>
+ </section>
+ <section>
+  <h2>Unhealthy habits</h2>
+  <p class="hint">Tap any that happened today.</p>
+  <div class="chips" id="habits"></div>
+ </section>
+ <section>
+  <div class="h2row"><h2>Medication and supplements</h2><button type="button" class="link" id="medEdit">Edit list</button></div>
+  <p class="hint" id="medHint">Tap what you took today.</p>
+  <div class="chips" id="medchips"></div>
+  <form class="addrow" id="medAdd">
+   <input type="text" id="medNew" placeholder="New one, e.g. Vitamin D 1000 IU" aria-label="New medication or supplement with dose" autocomplete="off" maxlength="60">
+   <button type="submit">Add</button>
+  </form>
+  <label class="f" for="meds">Anything else taken (one-off)</label>
+  <input type="text" id="meds" placeholder="e.g. ibuprofen 400 mg" autocomplete="off">
+ </section>
  <section>
   <h2>Anything else</h2>
-  <label class="f" for="meds">Medication or supplements taken</label>
-  <input type="text" id="meds" placeholder="e.g. ibuprofen, magnesium" autocomplete="off">
   <label class="f" for="notes">Notes</label>
   <textarea id="notes" placeholder="What happened today, triggers, what helped"></textarea>
   <label class="check"><input type="checkbox" id="sh"> Thoughts of harming myself today</label>

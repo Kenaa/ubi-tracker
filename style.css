@@ -50,6 +50,13 @@ h2{font-size:20px;margin:0 0 2px;line-height:1.2}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chips button{min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--line);background:var(--blush);font-weight:600}
 .chips button.on{background:var(--berry);border-color:var(--berry);color:#fff}
+.h2row{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+button.link{border:0;background:none;color:var(--berry);font-weight:600;padding:8px 0;min-height:44px;flex:none}
+.chips.editing button{border-style:dashed}
+.chips.editing button span{margin-left:4px;font-size:18px;line-height:1}
+.addrow{display:flex;gap:8px;margin-top:12px}
+.addrow input{flex:1}
+.addrow button{min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--berry);background:var(--bg);color:var(--berry);font-weight:700}
 label.f{display:block;font-weight:600;margin:10px 0 6px}
 input[type=text],input[type=password],textarea{width:100%;font-size:16px;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--bg)}
 textarea{min-height:96px;resize:vertical}
