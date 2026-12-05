@@ -19,6 +19,20 @@ const GROUPS = [
     ["impWork", "Work, study or home tasks"], ["impSocial", "Hobbies or social life"], ["impRel", "Relationships"]]]
 ];
 const KEYS = GROUPS.flatMap(g => g[2].map(i => i[0]));
+// Rated on the same 1-6 scale, stored in e.r, but kept out of the DRSP score.
+const CONFLICTS = ["Conflicts with people", "How serious was any argument or tension today with… Leave blank if none.", [
+  ["cfPartner", "Partner"], ["cfFamily", "Family"], ["cfFriends", "Friends"], ["cfWork", "Work or school"], ["cfOther", "Someone else"]]];
+const STRESS = ["Stress", "How stressed were you today about… Leave blank if not at all.", [
+  ["stMoney", "Money"], ["stWork", "Work or study"], ["stFamily", "Family"], ["stRel", "Relationship"],
+  ["stHealth", "Health"], ["stOther", "Something else"]]];
+const CF_KEYS = [...CONFLICTS[2], ...STRESS[2]].map(i => i[0]);
+const LABEL = Object.fromEntries([...GROUPS, CONFLICTS, STRESS].flatMap(g => g[2]));
+const TOGGLES = {
+  selfcare: [["sleep", "Slept 6–8 hours"], ["exercise", "Exercised"], ["meals", "Balanced meals"]],
+  habits: [["smoking", "Smoking or vaping"], ["drinking", "Drinking alcohol"], ["diet", "Junk food or poor diet"],
+    ["caffeine", "Too much caffeine"]]
+};
+const DEFAULT_MEDS = ["Magnesium 350 mg", "Creatine 5 g", "Fluoxetine 20 mg", "Quetiapine 25 mg"];
 const FLOWS = [["none", "None"], ["spotting", "Spotting"], ["light", "Light"], ["medium", "Medium"], ["heavy", "Heavy"]];
 
 const $ = id => document.getElementById(id);
@@ -54,18 +68,50 @@ function score(e) {
   const v = KEYS.map(k => e.r?.[k]).filter(Number.isFinite);
   return v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0;
 }
+const hasData = e => CF_KEYS.some(k => Number.isFinite(e.r?.[k])) || !!e.flow || !!e.meds || !!e.notes || !!e.sh ||
+  !!e.medsTaken?.length || Object.keys(TOGGLES).some(t => Object.values(e[t] || {}).some(Boolean));
 const bleeding = d => ["light", "medium", "heavy"].includes(entries[d]?.flow);
 function cycleDay(d) {
   for (let i = 0; i < 60; i++) { const x = addDays(d, -i); if (bleeding(x) && !bleeding(addDays(x, -1))) return i + 1; }
   return null;
 }
 
+// Medication list: defaults plus any added later. Adds and removals are stamped
+// on the day's entry they were made on, so the list syncs between phones and
+// the newest change for each name wins.
+function medList() {
+  const last = {};
+  for (const m of DEFAULT_MEDS) last[m] = { on: true, t: 0 };
+  for (const d in entries) {
+    const e = entries[d];
+    for (const [m, t] of Object.entries(e.medsAdded || {})) if (!last[m] || t >= last[m].t) last[m] = { on: true, t };
+    for (const [m, t] of Object.entries(e.medsRemoved || {})) if (!last[m] || t >= last[m].t) last[m] = { on: false, t };
+  }
+  const custom = Object.keys(last).filter(m => last[m].on && !DEFAULT_MEDS.includes(m)).sort((a, b) => a.localeCompare(b));
+  return [...DEFAULT_MEDS.filter(m => last[m].on), ...custom];
+}
+
 // ---------- build form ----------
-$("groups").innerHTML = GROUPS.map(([t, h, items]) => `<section><h2>${t}</h2>${h ? `<p class="hint">${h}</p>` : ""}
+const scaleGroup = ([t, h, items]) => `<section><h2>${t}</h2>${h ? `<p class="hint">${h}</p>` : ""}
  <div class="legend"><span>1 ${SCALE[0].toLowerCase()}</span><span>6 ${SCALE[5].toLowerCase()}</span></div>
  ${items.map(([k, l]) => `<div class="row" role="group" aria-label="${l}"><div class="q">${l}</div><div class="scale" data-k="${k}">${
-   [1, 2, 3, 4, 5, 6].map(n => `<button type="button" data-v="${n}" aria-label="${n}, ${SCALE[n - 1]}">${n}</button>`).join("")}</div></div>`).join("")}</section>`).join("");
+   [1, 2, 3, 4, 5, 6].map(n => `<button type="button" data-v="${n}" aria-label="${n}, ${SCALE[n - 1]}">${n}</button>`).join("")}</div></div>`).join("")}</section>`;
+$("groups").innerHTML = GROUPS.map(scaleGroup).join("");
+$("conflicts").innerHTML = scaleGroup(CONFLICTS) + scaleGroup(STRESS);
 $("flow").innerHTML = FLOWS.map(([k, l]) => `<button type="button" data-f="${k}">${l}</button>`).join("");
+for (const t in TOGGLES) $(t).innerHTML = TOGGLES[t].map(([k, l]) => `<button type="button" data-t="${t}" data-i="${k}">${l}</button>`).join("");
+let editMeds = false;
+function renderMeds(e) {
+  const taken = new Set(e.medsTaken || []);
+  const list = medList();
+  // Keep showing anything taken that day, even if later removed from the list.
+  for (const m of taken) if (!list.includes(m)) list.push(m);
+  $("medchips").classList.toggle("editing", editMeds);
+  $("medchips").innerHTML = list.map(m => `<button type="button" data-m="${esc(m)}" class="${taken.has(m) ? "on" : ""}" aria-pressed="${taken.has(m)}"${
+    editMeds ? ` aria-label="Remove ${esc(m)} from the list"` : ""}>${esc(m)}${editMeds ? ' <span aria-hidden="true">×</span>' : ""}</button>`).join("");
+  $("medEdit").textContent = editMeds ? "Done" : "Edit list";
+  $("medHint").textContent = editMeds ? "Tap a name to remove it from the list. Past days keep what was logged." : "Tap what you took today.";
+}
 
 // ---------- render ----------
 function render() {
@@ -85,11 +131,16 @@ function render() {
   document.querySelectorAll("#flow button").forEach(b => {
     const on = (e.flow || "") === b.dataset.f; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on);
   });
+  document.querySelectorAll("button[data-t]").forEach(b => {
+    const on = !!e[b.dataset.t]?.[b.dataset.i]; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on);
+  });
+  renderMeds(e);
   if (document.activeElement !== $("meds")) $("meds").value = e.meds || "";
   if (document.activeElement !== $("notes")) $("notes").value = e.notes || "";
   $("sh").checked = !!e.sh; $("care").classList.toggle("show", !!e.sh);
   const n = KEYS.filter(k => Number.isFinite(e.r?.[k])).length;
-  $("saved").textContent = n ? `${n} of ${KEYS.length} rated` + (pending[cur] ? " · saving…" : " · saved") : "Nothing logged for this day yet.";
+  const status = pending[cur] ? "saving…" : "saved";
+  $("saved").textContent = n ? `${n} of ${KEYS.length} rated · ${status}` : hasData(e) ? `Logged · ${status}` : "Nothing logged for this day yet.";
   renderStrip();
 }
 function renderStrip() {
@@ -101,6 +152,69 @@ function renderStrip() {
     h += `<button type="button" data-d="${d}" style="--a:${a}" class="${bleeding(d) ? "p" : ""} ${d === cur ? "on" : ""}" aria-label="${esc(lbl)}"></button>`;
   }
   $("strip").innerHTML = h;
+}
+
+// ---------- month view ----------
+let view = "day", month = cur.slice(0, 7);
+const FLOW_LABEL = Object.fromEntries(FLOWS);
+const rated = (e, items, min = 1) => items.filter(([k]) => e.r?.[k] >= min).sort((a, b) => e.r[b[0]] - e.r[a[0]])
+  .map(([k, l]) => `${esc(l)} <b>${e.r[k]}</b>`).join(", ");
+const ticked = (e, t) => TOGGLES[t].filter(([k]) => e[t]?.[k]).map(([, l]) => esc(l)).join(", ");
+function setView(v) {
+  view = v;
+  $("tabDay").setAttribute("aria-pressed", v === "day"); $("tabMonth").setAttribute("aria-pressed", v === "month");
+  $("dayHead").hidden = $("dayMain").hidden = v !== "day";
+  $("monthMain").hidden = v !== "month";
+  if (v === "month") { month = cur.slice(0, 7); renderMonth(); } else render();
+  window.scrollTo(0, 0);
+}
+function renderMonth() {
+  const [y, m] = month.split("-").map(Number), t = today();
+  const days = new Date(y, m, 0).getDate();
+  $("mlabel").textContent = new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" });
+  $("mnext").disabled = month >= t.slice(0, 7);
+  const list = [];
+  for (let i = 1; i <= days; i++) { const d = `${month}-${pad(i)}`; if (d <= t) list.push(d); }
+  const logged = list.filter(d => entries[d] && (KEYS.some(k => Number.isFinite(entries[d].r?.[k])) || hasData(entries[d])));
+  const count = f => logged.filter(d => f(entries[d])).length;
+  const tally = t => TOGGLES[t].map(([k, l]) => [l, count(e => e[t]?.[k])]).filter(x => x[1]).map(([l, n]) => `${esc(l)} <b>${n}</b>`).join(", ");
+  const scores = logged.map(d => score(entries[d])).filter(Boolean);
+  const avg = scores.length ? (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(1) : "–";
+  const medCount = {};
+  for (const d of logged) for (const x of entries[d].medsTaken || []) medCount[x] = (medCount[x] || 0) + 1;
+  const sum = [
+    ["Days logged", `<b>${logged.length}</b> of ${list.length}`],
+    ["Average symptom score", `<b>${avg}</b> (1–6)`],
+    ["Period days", `<b>${count(e => ["light", "medium", "heavy"].includes(e.flow))}</b>`],
+    ["Days with conflict", `<b>${count(e => CONFLICTS[2].some(([k]) => e.r?.[k]))}</b>`],
+    ["Days with stress", `<b>${count(e => STRESS[2].some(([k]) => e.r?.[k]))}</b>`],
+    ["Self-care", tally("selfcare") || "none logged"],
+    ["Unhealthy habits", tally("habits") || "none logged"],
+    ["Medication", Object.entries(medCount).map(([x, n]) => `${esc(x)} <b>${n}</b>`).join(", ") || "none logged"]
+  ];
+  let h = `<section class="msum"><h2>Month at a glance</h2><dl>${sum.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl></section>`;
+  for (const d of list.reverse()) {
+    const e = entries[d], dt = parse(d), cd = cycleDay(d);
+    const title = dt.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+    const has = e && (KEYS.some(k => Number.isFinite(e.r?.[k])) || hasData(e));
+    if (!has) { h += `<button type="button" class="mday empty" data-goto="${d}"><span class="mt">${title}</span><span class="soft">Not logged</span></button>`; continue; }
+    const sc = score(e), lines = [
+      ["Symptoms", rated(e, GROUPS.slice(0, 3).flatMap(g => g[2]), 3)],
+      ["Impact", rated(e, GROUPS[3][2], 3)],
+      ["Conflict", rated(e, CONFLICTS[2])],
+      ["Stress", rated(e, STRESS[2])],
+      ["Self-care", ticked(e, "selfcare")],
+      ["Habits", ticked(e, "habits")],
+      ["Meds", [...(e.medsTaken || []), ...(e.meds ? [e.meds] : [])].map(esc).join(", ")],
+      ["Notes", e.notes ? esc(e.notes) : ""]
+    ].filter(x => x[1]);
+    const tags = [cd ? `cycle day ${cd}` : "", e.flow && e.flow !== "none" ? FLOW_LABEL[e.flow] + " flow" : "", sc ? `score ${sc.toFixed(1)}` : ""].filter(Boolean).join(" · ");
+    h += `<button type="button" class="mday" data-goto="${d}" style="--a:${sc ? (.15 + Math.max(0, (sc - 1) / 5) * .85).toFixed(2) : 0}">
+      <span class="mt">${title}<span class="soft">${tags}</span></span>
+      ${lines.map(([k, v]) => `<span class="ml"><i>${k}</i> ${v}</span>`).join("")}
+      ${e.sh ? '<span class="ml flag">Had thoughts of self-harm</span>' : ""}</button>`;
+  }
+  $("mdays").innerHTML = h;
 }
 
 // ---------- editing & sync ----------
@@ -132,7 +246,7 @@ async function pull() {
   for (const row of data) {
     if (!pending[row.day] && row.data && typeof row.data === "object") entries[row.day] = row.data;
   }
-  cache(); render(); setSync("Synced");
+  cache(); render(); if (view === "month") renderMonth(); setSync("Synced");
   for (const d in pending) flush(d);
 }
 
@@ -140,11 +254,45 @@ document.addEventListener("click", ev => {
   const b = ev.target.closest("button"); if (!b) return;
   if (b.dataset.v) { const k = b.parentNode.dataset.k, v = +b.dataset.v; change(e => { if (e.r[k] === v) delete e.r[k]; else e.r[k] = v; }); }
   else if (b.dataset.f) { const f = b.dataset.f; change(e => { e.flow = e.flow === f ? "" : f; }); }
+  else if (b.dataset.t) {
+    const t = b.dataset.t, i = b.dataset.i;
+    change(e => { e[t] = { ...(e[t] || {}) }; if (e[t][i]) delete e[t][i]; else e[t][i] = true; });
+  }
+  else if (b.dataset.m) {
+    const m = b.dataset.m;
+    if (editMeds) change(e => {
+      e.medsRemoved = { ...(e.medsRemoved || {}), [m]: Date.now() };
+      if (e.medsAdded) { e.medsAdded = { ...e.medsAdded }; delete e.medsAdded[m]; }
+    });
+    else change(e => {
+      const s = new Set(e.medsTaken || []);
+      if (s.has(m)) s.delete(m); else s.add(m);
+      e.medsTaken = [...s];
+    });
+  }
   else if (b.dataset.d) { cur = b.dataset.d; render(); }
+  else if (b.dataset.goto) { cur = b.dataset.goto; setView("day"); }
 });
 $("prev").onclick = () => { cur = addDays(cur, -1); render(); };
 $("next").onclick = () => { if (cur < today()) { cur = addDays(cur, 1); render(); } };
 $("dpick").onchange = e => { if (e.target.value && e.target.value <= today()) { cur = e.target.value; render(); } };
+$("tabDay").onclick = () => setView("day");
+$("tabMonth").onclick = () => setView("month");
+$("mprev").onclick = () => { const [y, m] = month.split("-").map(Number); month = ymd(new Date(y, m - 2, 1)).slice(0, 7); renderMonth(); };
+$("mnext").onclick = () => { const [y, m] = month.split("-").map(Number); const n = ymd(new Date(y, m, 1)).slice(0, 7); if (n <= today().slice(0, 7)) { month = n; renderMonth(); } };
+$("medEdit").onclick = () => { editMeds = !editMeds; render(); };
+$("medAdd").onsubmit = ev => {
+  ev.preventDefault();
+  const m = $("medNew").value.replace(/\s+/g, " ").trim().slice(0, 60);
+  if (!m) return;
+  const name = medList().find(x => x.toLowerCase() === m.toLowerCase()) || m;
+  change(e => {
+    e.medsAdded = { ...(e.medsAdded || {}), [name]: Date.now() };
+    if (e.medsRemoved) { e.medsRemoved = { ...e.medsRemoved }; delete e.medsRemoved[name]; }
+    e.medsTaken = [...new Set([...(e.medsTaken || []), name])];
+  });
+  $("medNew").value = "";
+};
 $("meds").oninput = e => change(x => { x.meds = e.target.value.slice(0, 300); });
 $("notes").oninput = e => change(x => { x.notes = e.target.value.slice(0, 4000); });
 $("sh").onchange = e => change(x => { x.sh = e.target.checked; });

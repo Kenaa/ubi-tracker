@@ -36,6 +36,28 @@ header h1{margin:0;font-size:15px;font-weight:600;opacity:.85;display:flex;justi
 .strip button.on{outline:2px solid #fff;outline-offset:1px}
 .striplbl{display:flex;flex-wrap:wrap;gap:2px 10px;justify-content:space-between;font-size:13px;opacity:.85;margin-top:4px}
 
+.tabs{display:flex;gap:6px;margin-top:10px}
+.tabs button{flex:1;min-height:40px;border-radius:20px;border:1px solid rgba(255,255,255,.4);background:transparent;color:#fff;font-weight:600}
+.tabs button[aria-pressed=true]{background:#fff;color:var(--band)}
+
+/* month */
+.mbar{display:flex;align-items:center;gap:8px;padding:16px 0 6px}
+.mbar b{flex:1;text-align:center;font-size:22px}
+.mbar .nav{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--blush);font-size:22px;flex:none}
+.mbar .nav:disabled{opacity:.3}
+.msum{padding-top:8px}
+.msum dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:8px 0 14px;font-size:15px}
+.msum dt{color:var(--soft)}
+.msum dd{margin:0}
+.mday{display:block;width:100%;text-align:left;padding:12px 14px;margin:8px 0;border-radius:12px;border:1px solid var(--line);
+ border-left:6px solid color-mix(in srgb,var(--berry) calc(var(--a,0)*100%),var(--line));background:var(--bg);font-size:15px}
+.mday.empty{display:flex;justify-content:space-between;padding:8px 14px;border-left-width:1px}
+.mday .mt{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 10px;font-weight:700;margin-bottom:2px}
+.mday .ml{display:block;margin-top:2px}
+.mday .ml i{font-style:normal;color:var(--soft);font-size:13px;margin-right:4px}
+.mday .flag{color:var(--berry);font-weight:600}
+.soft{color:var(--soft);font-weight:400;font-size:14px}
+
 /* form */
 section{padding:22px 0 6px;border-bottom:1px solid var(--line)}
 h2{font-size:20px;margin:0 0 2px;line-height:1.2}
@@ -50,6 +72,13 @@ h2{font-size:20px;margin:0 0 2px;line-height:1.2}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chips button{min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--line);background:var(--blush);font-weight:600}
 .chips button.on{background:var(--berry);border-color:var(--berry);color:#fff}
+.h2row{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+button.link{border:0;background:none;color:var(--berry);font-weight:600;padding:8px 0;min-height:44px;flex:none}
+.chips.editing button{border-style:dashed}
+.chips.editing button span{margin-left:4px;font-size:18px;line-height:1}
+.addrow{display:flex;gap:8px;margin-top:12px}
+.addrow input{flex:1}
+.addrow button{min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--berry);background:var(--bg);color:var(--berry);font-weight:700}
 label.f{display:block;font-weight:600;margin:10px 0 6px}
 input[type=text],input[type=password],textarea{width:100%;font-size:16px;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--bg)}
 textarea{min-height:96px;resize:vertical}
