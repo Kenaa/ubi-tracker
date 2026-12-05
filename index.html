@@ -37,6 +37,11 @@
 <header>
  <div class="wrap">
   <h1><span>Ubi's daily check-in</span><span id="sync">Connecting…</span></h1>
+  <div class="tabs" role="group" aria-label="View">
+   <button type="button" id="tabDay" aria-pressed="true">Day</button>
+   <button type="button" id="tabMonth" aria-pressed="false">Month</button>
+  </div>
+  <div id="dayHead">
   <div class="datebar">
    <button class="nav" id="prev" aria-label="Previous day">‹</button>
    <div class="dlabel"><b id="dbig">Today</b><span id="dsub"></span>
@@ -45,10 +50,21 @@
   </div>
   <div class="strip" id="strip" aria-label="Last 28 days"></div>
   <div class="striplbl"><span>4 weeks ago</span><span>Darker = harder day · dot = period</span><span>Today</span></div>
+  </div>
  </div>
 </header>
 
-<main class="wrap">
+<main class="wrap" id="monthMain" hidden>
+ <div class="mbar">
+  <button class="nav" id="mprev" aria-label="Previous month">‹</button>
+  <b id="mlabel"></b>
+  <button class="nav" id="mnext" aria-label="Next month">›</button>
+ </div>
+ <p class="hint">Newest day first. Tap a day to open or edit it. Symptoms show when rated 3 or more.</p>
+ <div id="mdays"></div>
+</main>
+
+<main class="wrap" id="dayMain">
  <section>
   <h2>Period</h2>
   <p class="hint">Flow on this day. Tap again to clear.</p>

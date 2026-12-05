@@ -22,7 +22,11 @@ const KEYS = GROUPS.flatMap(g => g[2].map(i => i[0]));
 // Rated on the same 1-6 scale, stored in e.r, but kept out of the DRSP score.
 const CONFLICTS = ["Conflicts with people", "How serious was any argument or tension today with… Leave blank if none.", [
   ["cfPartner", "Partner"], ["cfFamily", "Family"], ["cfFriends", "Friends"], ["cfWork", "Work or school"], ["cfOther", "Someone else"]]];
-const CF_KEYS = CONFLICTS[2].map(i => i[0]);
+const STRESS = ["Stress", "How stressed were you today about… Leave blank if not at all.", [
+  ["stMoney", "Money"], ["stWork", "Work or study"], ["stFamily", "Family"], ["stRel", "Relationship"],
+  ["stHealth", "Health"], ["stOther", "Something else"]]];
+const CF_KEYS = [...CONFLICTS[2], ...STRESS[2]].map(i => i[0]);
+const LABEL = Object.fromEntries([...GROUPS, CONFLICTS, STRESS].flatMap(g => g[2]));
 const TOGGLES = {
   selfcare: [["sleep", "Slept 6–8 hours"], ["exercise", "Exercised"], ["meals", "Balanced meals"]],
   habits: [["smoking", "Smoking or vaping"], ["drinking", "Drinking alcohol"], ["diet", "Junk food or poor diet"],
@@ -93,7 +97,7 @@ const scaleGroup = ([t, h, items]) => `<section><h2>${t}</h2>${h ? `<p class="hi
  ${items.map(([k, l]) => `<div class="row" role="group" aria-label="${l}"><div class="q">${l}</div><div class="scale" data-k="${k}">${
    [1, 2, 3, 4, 5, 6].map(n => `<button type="button" data-v="${n}" aria-label="${n}, ${SCALE[n - 1]}">${n}</button>`).join("")}</div></div>`).join("")}</section>`;
 $("groups").innerHTML = GROUPS.map(scaleGroup).join("");
-$("conflicts").innerHTML = scaleGroup(CONFLICTS);
+$("conflicts").innerHTML = scaleGroup(CONFLICTS) + scaleGroup(STRESS);
 $("flow").innerHTML = FLOWS.map(([k, l]) => `<button type="button" data-f="${k}">${l}</button>`).join("");
 for (const t in TOGGLES) $(t).innerHTML = TOGGLES[t].map(([k, l]) => `<button type="button" data-t="${t}" data-i="${k}">${l}</button>`).join("");
 let editMeds = false;
@@ -150,6 +154,69 @@ function renderStrip() {
   $("strip").innerHTML = h;
 }
 
+// ---------- month view ----------
+let view = "day", month = cur.slice(0, 7);
+const FLOW_LABEL = Object.fromEntries(FLOWS);
+const rated = (e, items, min = 1) => items.filter(([k]) => e.r?.[k] >= min).sort((a, b) => e.r[b[0]] - e.r[a[0]])
+  .map(([k, l]) => `${esc(l)} <b>${e.r[k]}</b>`).join(", ");
+const ticked = (e, t) => TOGGLES[t].filter(([k]) => e[t]?.[k]).map(([, l]) => esc(l)).join(", ");
+function setView(v) {
+  view = v;
+  $("tabDay").setAttribute("aria-pressed", v === "day"); $("tabMonth").setAttribute("aria-pressed", v === "month");
+  $("dayHead").hidden = $("dayMain").hidden = v !== "day";
+  $("monthMain").hidden = v !== "month";
+  if (v === "month") { month = cur.slice(0, 7); renderMonth(); } else render();
+  window.scrollTo(0, 0);
+}
+function renderMonth() {
+  const [y, m] = month.split("-").map(Number), t = today();
+  const days = new Date(y, m, 0).getDate();
+  $("mlabel").textContent = new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" });
+  $("mnext").disabled = month >= t.slice(0, 7);
+  const list = [];
+  for (let i = 1; i <= days; i++) { const d = `${month}-${pad(i)}`; if (d <= t) list.push(d); }
+  const logged = list.filter(d => entries[d] && (KEYS.some(k => Number.isFinite(entries[d].r?.[k])) || hasData(entries[d])));
+  const count = f => logged.filter(d => f(entries[d])).length;
+  const tally = t => TOGGLES[t].map(([k, l]) => [l, count(e => e[t]?.[k])]).filter(x => x[1]).map(([l, n]) => `${esc(l)} <b>${n}</b>`).join(", ");
+  const scores = logged.map(d => score(entries[d])).filter(Boolean);
+  const avg = scores.length ? (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(1) : "–";
+  const medCount = {};
+  for (const d of logged) for (const x of entries[d].medsTaken || []) medCount[x] = (medCount[x] || 0) + 1;
+  const sum = [
+    ["Days logged", `<b>${logged.length}</b> of ${list.length}`],
+    ["Average symptom score", `<b>${avg}</b> (1–6)`],
+    ["Period days", `<b>${count(e => ["light", "medium", "heavy"].includes(e.flow))}</b>`],
+    ["Days with conflict", `<b>${count(e => CONFLICTS[2].some(([k]) => e.r?.[k]))}</b>`],
+    ["Days with stress", `<b>${count(e => STRESS[2].some(([k]) => e.r?.[k]))}</b>`],
+    ["Self-care", tally("selfcare") || "none logged"],
+    ["Unhealthy habits", tally("habits") || "none logged"],
+    ["Medication", Object.entries(medCount).map(([x, n]) => `${esc(x)} <b>${n}</b>`).join(", ") || "none logged"]
+  ];
+  let h = `<section class="msum"><h2>Month at a glance</h2><dl>${sum.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl></section>`;
+  for (const d of list.reverse()) {
+    const e = entries[d], dt = parse(d), cd = cycleDay(d);
+    const title = dt.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+    const has = e && (KEYS.some(k => Number.isFinite(e.r?.[k])) || hasData(e));
+    if (!has) { h += `<button type="button" class="mday empty" data-goto="${d}"><span class="mt">${title}</span><span class="soft">Not logged</span></button>`; continue; }
+    const sc = score(e), lines = [
+      ["Symptoms", rated(e, GROUPS.slice(0, 3).flatMap(g => g[2]), 3)],
+      ["Impact", rated(e, GROUPS[3][2], 3)],
+      ["Conflict", rated(e, CONFLICTS[2])],
+      ["Stress", rated(e, STRESS[2])],
+      ["Self-care", ticked(e, "selfcare")],
+      ["Habits", ticked(e, "habits")],
+      ["Meds", [...(e.medsTaken || []), ...(e.meds ? [e.meds] : [])].map(esc).join(", ")],
+      ["Notes", e.notes ? esc(e.notes) : ""]
+    ].filter(x => x[1]);
+    const tags = [cd ? `cycle day ${cd}` : "", e.flow && e.flow !== "none" ? FLOW_LABEL[e.flow] + " flow" : "", sc ? `score ${sc.toFixed(1)}` : ""].filter(Boolean).join(" · ");
+    h += `<button type="button" class="mday" data-goto="${d}" style="--a:${sc ? (.15 + Math.max(0, (sc - 1) / 5) * .85).toFixed(2) : 0}">
+      <span class="mt">${title}<span class="soft">${tags}</span></span>
+      ${lines.map(([k, v]) => `<span class="ml"><i>${k}</i> ${v}</span>`).join("")}
+      ${e.sh ? '<span class="ml flag">Had thoughts of self-harm</span>' : ""}</button>`;
+  }
+  $("mdays").innerHTML = h;
+}
+
 // ---------- editing & sync ----------
 function change(fn) {
   const d = cur, e = structuredClone(entry(d)); e.r = e.r || {}; fn(e); e.updated = Date.now();
@@ -179,7 +246,7 @@ async function pull() {
   for (const row of data) {
     if (!pending[row.day] && row.data && typeof row.data === "object") entries[row.day] = row.data;
   }
-  cache(); render(); setSync("Synced");
+  cache(); render(); if (view === "month") renderMonth(); setSync("Synced");
   for (const d in pending) flush(d);
 }
 
@@ -204,10 +271,15 @@ document.addEventListener("click", ev => {
     });
   }
   else if (b.dataset.d) { cur = b.dataset.d; render(); }
+  else if (b.dataset.goto) { cur = b.dataset.goto; setView("day"); }
 });
 $("prev").onclick = () => { cur = addDays(cur, -1); render(); };
 $("next").onclick = () => { if (cur < today()) { cur = addDays(cur, 1); render(); } };
 $("dpick").onchange = e => { if (e.target.value && e.target.value <= today()) { cur = e.target.value; render(); } };
+$("tabDay").onclick = () => setView("day");
+$("tabMonth").onclick = () => setView("month");
+$("mprev").onclick = () => { const [y, m] = month.split("-").map(Number); month = ymd(new Date(y, m - 2, 1)).slice(0, 7); renderMonth(); };
+$("mnext").onclick = () => { const [y, m] = month.split("-").map(Number); const n = ymd(new Date(y, m, 1)).slice(0, 7); if (n <= today().slice(0, 7)) { month = n; renderMonth(); } };
 $("medEdit").onclick = () => { editMeds = !editMeds; render(); };
 $("medAdd").onsubmit = ev => {
   ev.preventDefault();
