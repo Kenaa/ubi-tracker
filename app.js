@@ -176,10 +176,14 @@ window.UbiCycles.setOptions({ layout: qs.get("layout") || "overlay", summary: qs
 function setView(v) {
   view = v;
   $("tabDay").setAttribute("aria-pressed", v === "day"); $("tabMonth").setAttribute("aria-pressed", v === "month");
+  $("tabYear").setAttribute("aria-pressed", v === "year"); $("yearMain").hidden = v !== "year";
   $("dayHead").hidden = $("dayMain").hidden = v !== "day";
   $("monthMain").hidden = v !== "month";
-  if (v === "month") renderMonth(); else render();
+  if (v === "month") renderMonth(); else if (v === "year") renderYear(); else render();
   window.scrollTo(0, 0);
+}
+function renderYear() {
+  window.UbiCycles.renderYear($("yr"), { entries, KEYS, GROUPS, score, addDays, parse, today, esc, STRESS_CAUSES, SC });
 }
 function renderMonth() {
   window.UbiCycles.render($("cyc"), { entries, KEYS, GROUPS, score, addDays, parse, today, esc, STRESS_CAUSES, SC });
@@ -214,11 +218,12 @@ async function pull() {
   for (const row of data) {
     if (!pending[row.day] && row.data && typeof row.data === "object") entries[row.day] = row.data;
   }
-  cache(); render(); if (view === "month") renderMonth(); setSync("Synced");
+  cache(); render(); if (view === "month") renderMonth(); if (view === "year") renderYear(); setSync("Synced");
   for (const d in pending) flush(d);
 }
 
 document.addEventListener("click", ev => {
+  if (view === "year" && window.UbiCycles.yclick(ev, $("yr"), renderYear)) return;
   if (view === "month") {
     if (window.UbiCycles.click(ev, $("cyc"), renderMonth)) return;
     const row = ev.target.closest("tr[data-goto]");
@@ -254,6 +259,7 @@ $("next").onclick = () => { if (cur < today()) { cur = addDays(cur, 1); render()
 $("dpick").onchange = e => { if (e.target.value && e.target.value <= today()) { cur = e.target.value; render(); } };
 $("tabDay").onclick = () => setView("day");
 $("tabMonth").onclick = () => setView("month");
+$("tabYear").onclick = () => setView("year");
 $("medEdit").onclick = () => { editMeds = !editMeds; render(); };
 $("medAdd").onsubmit = ev => {
   ev.preventDefault();

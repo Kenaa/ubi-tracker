@@ -20,7 +20,9 @@ function cycles() {
   const { entries, addDays, today } = ctx, t = today();
   const bleed = d => ["light", "medium", "heavy"].includes(entries[d]?.flow);
   const anyFlow = d => ["spotting", "light", "medium", "heavy"].includes(entries[d]?.flow);
-  const starts = Object.keys(entries).sort().filter(d => bleed(d) && !bleed(addDays(d, -1)) && !bleed(addDays(d, -2)));
+  // A period start is a bleeding day after a gap; starts closer than 10 days are the same period (missed log days).
+  const starts = [];
+  for (const d of Object.keys(entries).sort()) if (bleed(d) && !bleed(addDays(d, -1)) && (!starts.length || diff(starts.at(-1), d) >= 10)) starts.push(d);
   const lens = starts.slice(1).map((s, i) => diff(starts[i], s)).filter(n => n >= 15 && n <= 60);
   const est = lens.length ? Math.round(mean(lens.slice(-6))) : 28;
   const out = [];
@@ -125,6 +127,21 @@ function causes(recs) {
   }
   return out.sort((x, y) => Math.abs(y.dlt) - Math.abs(x.dlt)).slice(0, 4);
 }
+function causeItems(recs) {
+  const out = [];
+  for (const c of causes(recs)) {
+    const worse = c.dlt > 0;
+    const when = c.next ? `the day after ${c.label}` : `days with ${c.label}`;
+    const lut = c.luteal ? ` ${Math.round(c.share * 100)}% of these days were in the luteal phase, so the cycle may be driving both.` : "";
+    const own = OWN[c.k.split(":")[0]] ? " (score without that item)" : "";
+    out.push({
+      tags: [c.label + (c.next ? " (next day)" : "")],
+      b: `<b>Possible cause:</b> ${when} averaged <b>${f1(c.a)}</b> vs <b>${f1(c.b)}</b> on other days${own} · ${c.n} days.${lut}`,
+      s: `${when[0].toUpperCase() + when.slice(1)} tended to be ${worse ? "harder" : "easier"} (${f1(c.a)} vs ${f1(c.b)}).${c.luteal ? " Most of those days were in the week or two before a period, so the cycle may be driving both." : ""}`
+    });
+  }
+  return out;
+}
 function findings(win) {
   const out = [], esc = ctx.esc;
   const cmp = win.map(w => ({ w, c: compare(w.recs) })).filter(x => x.c);
@@ -148,17 +165,7 @@ function findings(win) {
       : `The pre-period worsening shows up in ${rises} of ${cmp.length} cycles, so there's no clear repeating pattern yet.`
   });
   const all = win.flatMap(w => w.recs);
-  for (const c of causes(all)) {
-    const worse = c.dlt > 0;
-    const when = c.next ? `the day after ${c.label}` : `days with ${c.label}`;
-    const lut = c.luteal ? ` ${Math.round(c.share * 100)}% of these days were in the luteal phase, so the cycle may be driving both.` : "";
-    const own = OWN[c.k.split(":")[0]] ? " (score without that item)" : "";
-    out.push({
-      tags: [c.label + (c.next ? " (next day)" : "")],
-      b: `<b>Possible cause:</b> ${when} averaged <b>${f1(c.a)}</b> vs <b>${f1(c.b)}</b> on other days${own} · ${c.n} days.${lut}`,
-      s: `${when[0].toUpperCase() + when.slice(1)} tended to be ${worse ? "harder" : "easier"} (${f1(c.a)} vs ${f1(c.b)}).${c.luteal ? " Most of those days were in the week or two before a period, so the cycle may be driving both." : ""}`
-    });
-  }
+  out.push(...causeItems(all));
   const logged = all.filter(x => x.s != null).length;
   if (!cmp.length) out.push({ tags: ["need more data"],
     b: `<b>Not enough data yet</b> to compare phases: this needs at least 3 rated days in follicular days 4–10 and 3 in the 7 days before a period, with period flow logged.`,
@@ -318,6 +325,166 @@ function click(ev, el, rerender) {
   }
   return false;
 }
+
+// ---------- year view ----------
+const MON = [...Array(12)].map((_, i) => new Date(2000, i, 1).toLocaleDateString(undefined, { month: "short" }));
+let year = null, ycharts = {};
+const ymdLocal = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+function xChart(id, series, xs, { H = 170, ymin = 1, ymax = 6, yfmt = v => v, yticks } = {}) {
+  const PR = 10, PB = 24, iw = W - PL - PR, ih = H - PT - PB, n = xs.length;
+  const x = i => PL + (n > 1 ? i / (n - 1) : .5) * iw, y = v => PT + (ymax - v) / (ymax - ymin) * ih;
+  let g = "";
+  for (const v of yticks || [1, 2, 3, 4, 5, 6]) g += `<line class="grid" x1="${PL}" x2="${W - PR}" y1="${y(v)}" y2="${y(v)}"/><text class="ax" x="${PL - 6}" y="${y(v) + 4}" text-anchor="end">${yfmt(v)}</text>`;
+  const step = Math.max(1, Math.ceil(n / 7));
+  xs.forEach((l, i) => { if (i % step === 0 || (i === n - 1 && (n - 1) % step >= step * .7)) g += `<text class="ax" x="${x(i)}" y="${H - 6}" text-anchor="middle">${ctx.esc(l)}</text>`; });
+  for (const s of series) {
+    let d = "", prev = null;
+    for (const [i, v] of s.pts) { d += (prev != null && i - prev <= 1 ? "L" : "M") + x(i).toFixed(1) + " " + y(v).toFixed(1); prev = i; }
+    g += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="${s.w || 2}" stroke-linejoin="round"/>`;
+    for (const [i, v] of s.pts) g += `<circle cx="${x(i)}" cy="${y(v)}" r="3.5" fill="${s.color}" stroke="var(--bg)" stroke-width="2"/>`;
+  }
+  ycharts[id] = { series, xs, x, iw, n, yfmt };
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" data-ychart="${id}" role="img" aria-label="${ctx.esc(series.map(s => s.name).join(", "))}">${g}<line class="cross" x1="0" x2="0" y1="${PT}" y2="${PT + ih}" visibility="hidden"/></svg><p class="tip" data-tip="${id}">Tap the chart to see a point.</p>`;
+}
+function renderYear(el, c0) {
+  ctx = c0; ycharts = {};
+  const esc = ctx.esc, t = ctx.today(), Y = year || +t.slice(0, 4);
+  const { list } = cycles();
+  const firstYear = Math.min(Y, ...Object.keys(ctx.entries).map(d => +d.slice(0, 4)));
+  const inY = d => +d.slice(0, 4) === Y;
+  // day records for the year, each with its cycle phase
+  const recs = list.slice().reverse().flatMap(c => dayRecords(c)).filter(x => inY(x.d));
+  const reg = regularMeds(recs);
+  for (const x of recs) x.tags = tagsFor(x.e, reg);
+  const yc = list.filter(c => !c.unknown && !c.partial && inY(c.start)).reverse()
+    .map(c => ({ c, cmp: compare(dayRecords(c)), lab: ctx.parse(c.start).toLocaleDateString(undefined, { day: "numeric", month: "short" }) }));
+  const closed = yc.filter(x => x.c.closed), lens = closed.map(x => x.c.L);
+  const withCmp = yc.filter(x => x.cmp);
+  const firstDay = m => recs.find(x => x.e?.medsTaken?.includes(m))?.d || "9999";
+  const medDaysFor = (m, ds) => ds.filter(x => x.e?.medsTaken?.length && x.d >= firstDay(m));
+  const months = MON.map((m, i) => {
+    const ds = recs.filter(x => +x.d.slice(5, 7) === i + 1), sc = ds.filter(x => x.s != null);
+    const cnt = k => ds.filter(x => x.tags.some(t => t.k === k)).length;
+    const causeN = {}; for (const x of ds) for (const c of x.tags.find(t => t.k === "stress")?.causes || []) causeN[c] = (causeN[c] || 0) + 1;
+    const top = Object.entries(causeN).sort((a, b) => b[1] - a[1])[0];
+    const shares = reg.map(m => { const md = medDaysFor(m, ds); return md.length ? md.filter(x => x.e.medsTaken.includes(m)).length / md.length : null; }).filter(v => v != null);
+    const adh = shares.length ? Math.round(mean(shares) * 100) : null;
+    return { m, i, n: sc.length, days: ds.length, avg: mean(sc.map(x => x.s)), core: CORE.map((_, j) => mean(sc.map(x => x.core[j]).filter(v => v != null))),
+      period: ds.filter(x => ["light", "medium", "heavy"].includes(x.e?.flow)).length, stress: cnt("stress"), conflict: cnt("conflict"), top: top?.[0], adh };
+  });
+  const F = [];
+  if (lens.length) {
+    const lo = Math.min(...lens), hi = Math.max(...lens);
+    F.push({ tags: [hi - lo > 7 ? "irregular cycles" : "regular cycles"],
+      b: `<b>Cycles:</b> ${yc.length} started in ${Y}; completed cycles averaged <b>${Math.round(mean(lens))} days</b> (range ${lo}–${hi}).${hi - lo > 7 ? " Lengths vary by more than 7 days, which makes phase estimates less exact." : ""}` });
+  }
+  if (withCmp.length) {
+    const rises = withCmp.filter(x => x.cmp.pct >= 30).length;
+    F.push({ tags: [rises >= 2 ? "repeating pattern" : "no repeating pattern"],
+      b: `<b>Pattern:</b> ${rises} of ${withCmp.length} cycles with enough data show a rise of 30% or more in the 7 days before the period compared with days 4–10.` });
+  }
+  if (withCmp.length >= 4) {
+    const h = Math.floor(withCmp.length / 2), a = mean(withCmp.slice(0, h).map(x => x.cmp.mL)), b = mean(withCmp.slice(-h).map(x => x.cmp.mL)), d = b - a;
+    F.push({ tags: [d <= -.5 ? "improving" : d >= .5 ? "worsening" : "steady"],
+      b: `<b>Trend:</b> pre-period scores averaged <b>${f1(a)}</b> in the first ${h} cycles and <b>${f1(b)}</b> in the last ${h} (${d <= -.5 ? "lower, so improving" : d >= .5 ? "higher, so worsening" : "about the same"}).` });
+  }
+  const rated = months.filter(m => m.n >= 5 && m.avg != null);
+  if (rated.length >= 3) {
+    const hi = rated.reduce((p, q) => q.avg > p.avg ? q : p), lo = rated.reduce((p, q) => q.avg < p.avg ? q : p);
+    F.push({ tags: ["hardest month"], b: `<b>Months:</b> hardest was <b>${hi.m}</b> (average ${f1(hi.avg)}), easiest was <b>${lo.m}</b> (${f1(lo.avg)}).` });
+  }
+  // medication started or stopped this year, with pre-period scores before and after
+  const medEvents = [];
+  for (const d in ctx.entries) {
+    const e = ctx.entries[d];
+    for (const [m, ts] of Object.entries(e.medsAdded || {})) {
+      const day = ymdLocal(new Date(ts));
+      if (inY(day) && !medEvents.some(ev => ev.m === m)) medEvents.push({ m, d: day, kind: "added" });
+    }
+  }
+  for (const m of reg) { // first day a regular med appears this year counts as its start
+    const first = recs.find(x => x.e?.medsTaken?.includes(m));
+    if (first && first.d > recs[0]?.d && !medEvents.some(ev => ev.m === m)) {
+      const before = recs.filter(x => x.d < first.d && x.e?.medsTaken?.length).length;
+      if (before >= 7) medEvents.push({ m, d: first.d, kind: "first logged" });
+    }
+  }
+  for (const ev of medEvents) {
+    const bef = withCmp.filter(x => x.c.start < ev.d), aft = withCmp.filter(x => x.c.start >= ev.d);
+    const when = ctx.parse(ev.d).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+    F.push({ tags: [ev.m.split(" ")[0].toLowerCase() + " " + ev.kind],
+      b: `<b>Medication:</b> ${esc(ev.m)} ${ev.kind} on ${when}.` + (bef.length && aft.length
+        ? ` Pre-period scores: <b>${f1(mean(bef.map(x => x.cmp.mL)))}</b> before (${bef.length} cycle${bef.length > 1 ? "s" : ""}) vs <b>${f1(mean(aft.map(x => x.cmp.mL)))}</b> after (${aft.length}).${bef.length < 2 || aft.length < 2 ? " Too few cycles to be sure." : ""}`
+        : " Not enough cycles on both sides yet to compare.") });
+  }
+  for (const m of reg) {
+    const medDays = medDaysFor(m, recs), n = medDays.filter(x => x.e.medsTaken.includes(m)).length, pct = Math.round(n / medDays.length * 100);
+    F.push({ tags: [pct >= 90 ? "taken regularly" : "missed " + m.split(" ")[0].toLowerCase()],
+      b: `<b>${esc(m)}:</b> taken on ${pct}% of days with medication logged since ${ctx.parse(firstDay(m)).toLocaleDateString(undefined, { day: "numeric", month: "short" })} (${medDays.length - n} missed).` });
+  }
+  const causeN = {}; for (const x of recs) for (const c of x.tags.find(t => t.k === "stress")?.causes || []) causeN[c] = (causeN[c] || 0) + 1;
+  const cs = Object.entries(causeN).sort((a, b) => b[1] - a[1]);
+  if (cs.length) F.push({ tags: ["high stress"], b: `<b>Stress:</b> most common high-stress cause was ${cs.slice(0, 3).map(([c, n]) => `${esc(c)} (${n} days)`).join(", ")}.` });
+  F.push(...causeItems(recs));
+  const logged = recs.filter(x => x.s != null).length;
+  if (!withCmp.length) F.push({ tags: ["need more data"], b: "<b>Not enough data yet</b> for cycle comparisons this year. They need period flow logged and rated days before and after each period." });
+  F.push({ tags: [], note: true, b: `${logged} days in ${Y} have DRSP ratings.` });
+
+  let h = `<div class="cyhead"><div><h2>Year ${Y}</h2><p class="hint">Trends across the year</p></div>
+    <div class="cynav"><button type="button" class="nav" data-yr="older" ${Y <= firstYear ? "disabled" : ""} aria-label="Previous year">‹</button>
+    <button type="button" class="nav" data-yr="newer" ${Y >= +t.slice(0, 4) ? "disabled" : ""} aria-label="Next year">›</button>
+    <button type="button" class="printbtn" data-yr="print">Print / PDF</button></div></div>
+    <section class="rcard"><h3>Summary</h3><ul class="finds">${F.map(f => `<li class="${f.note ? "soft" : ""}">${f.tags.length ? `<span class="tags">${f.tags.map(x => `<span class="tag">${esc(x)}</span>`).join("")}</span>` : ""}${f.b}</li>`).join("")}</ul>
+    <p class="disc">A summary of Ubi's own daily ratings to help a conversation with a doctor. It is not a diagnosis. Possible causes are associations in the records, not proof.</p></section>`;
+  if (yc.length) {
+    const xs = yc.map(x => x.lab);
+    h += `<section class="rcard"><h3>Before the period vs after, cycle by cycle</h3><p class="hint">Average DRSP score in the 7 days before each period and on days 4–10, one point per cycle.</p>
+      ${legend([["7 days before period", "var(--berry)"], ["Days 4–10", "var(--soft)"]])}
+      ${xChart("yc", [{ name: "Before period", color: "var(--berry)", w: 2.5, pts: yc.map((x, i) => x.cmp ? [i, x.cmp.mL] : null).filter(Boolean) },
+        { name: "Days 4–10", color: "var(--soft)", pts: yc.map((x, i) => x.cmp ? [i, x.cmp.mF] : null).filter(Boolean) }], xs)}</section>`;
+    if (lens.length) {
+      const mx = Math.max(...lens, 35);
+      h += `<section class="rcard"><h3>Cycle length</h3><p class="hint">Days from one period start to the next.</p>${closed.map(x =>
+        `<div class="bar"><span>${esc(x.lab)}</span><div class="track"><div class="bf" style="width:${x.c.L / mx * 100}%"></div></div><b>${x.c.L}</b></div>`).join("")}</section>`;
+    }
+  }
+  const ms = months.filter(m => m.n);
+  if (ms.length) {
+    const upto = Y === +t.slice(0, 4) ? +t.slice(5, 7) : 12, xs = MON.slice(0, upto);
+    h += `<section class="rcard"><h3>Monthly average</h3><p class="hint">Overall DRSP score and the four DSM-5 core symptom groups, averaged per month.</p>
+      ${legend([["Overall", "var(--berry)"], ...CORE.map((g, i) => [g[0], COLORS[i]])])}
+      ${xChart("ym", [{ name: "Overall", color: "var(--berry)", w: 3, pts: months.slice(0, upto).filter(m => m.n).map(m => [m.i, m.avg]) },
+        ...CORE.map((g, j) => ({ name: g[0], color: COLORS[j], w: 1.5, pts: months.slice(0, upto).filter(m => m.core[j] != null).map(m => [m.i, m.core[j]]) }))], xs, { H: 190 })}</section>`;
+  }
+  h += `<section class="rcard"><h3>Month by month</h3><table class="days ytab"><thead><tr><th>Month</th><th>Rated</th><th>Avg</th><th>Period</th><th>Stress</th><th>Conflict</th><th>Meds</th></tr></thead><tbody>`;
+  for (const m of months) {
+    if (!m.days) continue;
+    h += `<tr><td>${m.m}</td><td>${m.n}</td><td>${m.avg != null ? f1(m.avg) : "–"}</td><td>${m.period}</td><td>${m.stress}${m.top ? `<div class="nt">${esc(m.top.split(" ")[0])}</div>` : ""}</td><td>${m.conflict}</td><td>${m.adh != null ? m.adh + "%" : "–"}</td></tr>`;
+  }
+  h += `</tbody></table><p class="hint">Rated = days with DRSP ratings. Period = bleeding days. Stress and Conflict = days rated 4 or more (top stress cause below). Meds = share of regular medication taken on days with medication logged.</p></section>`;
+  el.innerHTML = h;
+}
+function yclick(ev, el, rerender) {
+  const b = ev.target.closest("[data-yr]");
+  if (b) {
+    const cy = +ctx.today().slice(0, 4), Y = year || cy;
+    if (b.dataset.yr === "older") { year = Y - 1; rerender(); }
+    else if (b.dataset.yr === "newer") { year = Math.min(cy, Y + 1); rerender(); }
+    else window.print();
+    return true;
+  }
+  const svg = ev.target.closest("svg[data-ychart]");
+  if (svg) {
+    const id = svg.dataset.ychart, ch = ycharts[id], rect = svg.getBoundingClientRect();
+    const px = (ev.clientX - rect.left) / rect.width * svg.viewBox.baseVal.width;
+    const i = Math.max(0, Math.min(ch.n - 1, Math.round((px - PL) / ch.iw * (ch.n - 1))));
+    const cross = svg.querySelector(".cross"); cross.setAttribute("x1", ch.x(i)); cross.setAttribute("x2", ch.x(i)); cross.setAttribute("visibility", "visible");
+    const vals = ch.series.map(s => { const p = s.pts.find(p => p[0] === i); return p ? `${s.name} ${f1(p[1])}` : null; }).filter(Boolean);
+    el.querySelector(`[data-tip="${id}"]`).innerHTML = `<b>${ctx.esc(ch.xs[i])}</b> · ${vals.length ? vals.join(" · ") : "no data"}`;
+    return true;
+  }
+  return false;
+}
 window.addEventListener("beforeprint", () => document.querySelectorAll("#cyc details").forEach(d => { d.open = true; }));
-return { render, click, setOptions: o => Object.assign(opts, o) };
+return { render, click, renderYear, yclick, setOptions: o => Object.assign(opts, o) };
 })();
