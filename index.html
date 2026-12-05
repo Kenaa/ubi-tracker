@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=9">
 </head>
 <body>
 <!-- Sign-in screen -->
@@ -65,21 +65,29 @@
 </main>
 
 <main class="wrap" id="dayMain">
+ <div class="part">
+  <h2>DRSP clinical record</h2>
+  <p class="hint">The Daily Record of Severity of Problems, used by clinicians to assess PMDD against the DSM-5 criteria. Try to rate every item each day.</p>
+ </div>
  <section>
   <h2>Period</h2>
   <p class="hint">Flow on this day. Tap again to clear.</p>
   <div class="chips" id="flow"></div>
  </section>
  <div id="groups"></div>
+ <div class="part">
+  <h2>Additional categories</h2>
+  <p class="hint">Not part of the DRSP. Extra context for you and your clinician, kept out of the symptom score.</p>
+ </div>
  <section>
-  <h2>Stress and conflict</h2>
-  <p class="hint">How stressed or in conflict did you feel today? Leave blank if not at all.</p>
-  <div id="stressScale"></div>
-  <p class="sub">What caused it? Tap all that apply.</p>
-  <div class="chips" id="causes"></div>
+  <h2>Stress</h2>
+  <p class="hint">Tap what caused stress today, then rate each one. Leave blank if none.</p>
+  <div class="chips" id="stressCauses"></div>
+  <div id="causeRows"></div>
  </section>
  <section>
   <h2>Daily habits</h2>
+  <p class="hint">Sleep is covered in the DRSP above.</p>
   <p class="sub">Looked after myself</p>
   <div class="chips" id="selfcare"></div>
   <p class="sub">Less healthy</p>
@@ -115,8 +123,8 @@
 </main>
 </div>
 
-<script src="config.js?v=8"></script>
-<script src="vendor/supabase-2.118.0.js?v=8"></script>
-<script src="app.js?v=8"></script>
+<script src="config.js?v=9"></script>
+<script src="vendor/supabase-2.118.0.js?v=9"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>
