@@ -51,7 +51,7 @@ It stays signed in, so each person only signs in once per phone.
 - Tap a number to rate, tap it again to clear. Everything saves as you go.
 - Use the arrows, the date, or the 4-week strip to fill in a missed day.
 - The cycle day counts from the first day of light, medium or heavy flow.
-- **Month** (top of the screen) shows every day of a month on one page, with a summary. Tap a day to edit it.
+- **Cycle report** (top of the screen) splits the log into menstrual cycles and shows the last three: a summary of patterns and possible causes, the DRSP score 7 days before the period vs follicular days 4–10, charts by cycle day with phases shaded, and a day-by-day table. **Print / PDF** gives a clean copy for a doctor. Phases: menstrual = bleeding days, luteal = the last 12 days before the next period, ovulation = the 3 days before that, follicular = the rest; the current cycle uses her average length.
 - **Download backup** saves everything as a JSON file.
 
 ## Changing a password

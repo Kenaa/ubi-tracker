@@ -35,10 +35,6 @@ const TOGGLES = {
 const LEGACY = [["stress", "Overall"], ["cfPartner", "Conflict: partner"], ["cfFamily", "Conflict: family"],
   ["cfFriends", "Conflict: friends"], ["cfWork", "Conflict: work or school"], ["cfOther", "Conflict: someone else"],
   ["stMoney", "Money"], ["stWork", "Work or study"], ["stFamily", "Family"], ["stRel", "Relationship"], ["stHealth", "Health"], ["stOther", "Something else"]];
-const LEGACY_TOGGLES = {
-  causes: [["argument", "Argument or conflict"], ...STRESS_CAUSES],
-  selfcare: [["sleep", "Slept 6–8 hours"]]
-};
 const CF_KEYS = [...STRESS_CAUSES.map(([k]) => SC(k)), ...LEGACY.map(i => i[0])];
 const DEFAULT_MEDS = ["Magnesium 350 mg", "Creatine 5 g", "Fluoxetine 20 mg", "Quetiapine 25 mg"];
 const FLOWS = [["none", "None"], ["spotting", "Spotting"], ["light", "Light"], ["medium", "Medium"], ["heavy", "Heavy"]];
@@ -173,73 +169,20 @@ function renderStrip() {
   $("strip").innerHTML = h;
 }
 
-// ---------- month view ----------
-let view = "day", month = cur.slice(0, 7);
-const FLOW_LABEL = Object.fromEntries(FLOWS);
-const rated = (e, items, min = 1) => items.filter(([k]) => e.r?.[k] >= min).sort((a, b) => e.r[b[0]] - e.r[a[0]])
-  .map(([k, l]) => `${esc(l)} <b>${e.r[k]}</b>`).join(", ");
-const ticked = (e, t) => [...(TOGGLES[t] || []), ...(LEGACY_TOGGLES[t] || [])].filter(([k]) => e[t]?.[k]).map(([, l]) => esc(l)).join(", ");
-const stressLine = e => [
-  STRESS_CAUSES.filter(([k]) => e.stressCauses?.[k]).sort((a, b) => (e.r?.[SC(b[0])] || 0) - (e.r?.[SC(a[0])] || 0))
-    .map(([k, l]) => esc(l) + (e.r?.[SC(k)] ? ` <b>${e.r[SC(k)]}</b>` : "")).join(", "),
-  ticked(e, "causes"), rated(e, LEGACY)].filter(Boolean).join(" · ");
+// ---------- cycle report (cycles.js) ----------
+let view = "day";
+const qs = new URLSearchParams(location.search);
+window.UbiCycles.setOptions({ layout: qs.get("layout") || "overlay", summary: qs.get("summary") || "bullets" });
 function setView(v) {
   view = v;
   $("tabDay").setAttribute("aria-pressed", v === "day"); $("tabMonth").setAttribute("aria-pressed", v === "month");
   $("dayHead").hidden = $("dayMain").hidden = v !== "day";
   $("monthMain").hidden = v !== "month";
-  if (v === "month") { month = cur.slice(0, 7); renderMonth(); } else render();
+  if (v === "month") renderMonth(); else render();
   window.scrollTo(0, 0);
 }
 function renderMonth() {
-  const [y, m] = month.split("-").map(Number), t = today();
-  const days = new Date(y, m, 0).getDate();
-  $("mlabel").textContent = new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" });
-  $("mnext").disabled = month >= t.slice(0, 7);
-  const list = [];
-  for (let i = 1; i <= days; i++) { const d = `${month}-${pad(i)}`; if (d <= t) list.push(d); }
-  const logged = list.filter(d => entries[d] && (KEYS.some(k => Number.isFinite(entries[d].r?.[k])) || hasData(entries[d])));
-  const count = f => logged.filter(d => f(entries[d])).length;
-  const tally = t => TOGGLES[t].map(([k, l]) => [l, count(e => e[t]?.[k])]).filter(x => x[1]).map(([l, n]) => `${esc(l)} <b>${n}</b>`).join(", ");
-  const scores = logged.map(d => score(entries[d])).filter(Boolean);
-  const avg = scores.length ? (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(1) : "–";
-  const medCount = {};
-  for (const d of logged) for (const x of entries[d].medsTaken || []) medCount[x] = (medCount[x] || 0) + 1;
-  const sum = [
-    ["Days logged", `<b>${logged.length}</b> of ${list.length}`],
-    ["Average symptom score", `<b>${avg}</b> (1–6)`],
-    ["Period days", `<b>${count(e => ["light", "medium", "heavy"].includes(e.flow))}</b>`],
-    ["Stressful days", `<b>${count(e => CF_KEYS.some(k => e.r?.[k]) || ["stressCauses", "causes"].some(t => Object.values(e[t] || {}).some(Boolean)))}</b>`],
-    ["Stress causes", STRESS_CAUSES.map(([k, l]) => {
-      const ds = logged.filter(d => entries[d].stressCauses?.[k]), rs = ds.map(d => entries[d].r?.[SC(k)]).filter(Number.isFinite);
-      return ds.length ? `${esc(l)} <b>${ds.length}</b>` + (rs.length ? ` (avg ${(rs.reduce((a, b) => a + b, 0) / rs.length).toFixed(1)})` : "") : "";
-    }).filter(Boolean).join(", ") || "none logged"],
-    ["Healthy habits", tally("selfcare") || "none logged"],
-    ["Less healthy", tally("habits") || "none logged"],
-    ["Medication", Object.entries(medCount).map(([x, n]) => `${esc(x)} <b>${n}</b>`).join(", ") || "none logged"]
-  ];
-  let h = `<section class="msum"><h2>Month at a glance</h2><dl>${sum.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl></section>`;
-  for (const d of list.reverse()) {
-    const e = entries[d], dt = parse(d), cd = cycleDay(d);
-    const title = dt.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
-    const has = e && (KEYS.some(k => Number.isFinite(e.r?.[k])) || hasData(e));
-    if (!has) { h += `<button type="button" class="mday empty" data-goto="${d}"><span class="mt">${title}</span><span class="soft">Not logged</span></button>`; continue; }
-    const sc = score(e), lines = [
-      ["Symptoms", rated(e, GROUPS.slice(0, 3).flatMap(g => g[2]), 3)],
-      ["Impact", rated(e, GROUPS[3][2], 3)],
-      ["Stress", stressLine(e)],
-      ["Healthy", ticked(e, "selfcare")],
-      ["Less healthy", ticked(e, "habits")],
-      ["Meds", [...(e.medsTaken || []), ...(e.meds ? [e.meds] : [])].map(esc).join(", ")],
-      ["Notes", e.notes ? esc(e.notes) : ""]
-    ].filter(x => x[1]);
-    const tags = [cd ? `cycle day ${cd}` : "", e.flow && e.flow !== "none" ? FLOW_LABEL[e.flow] + " flow" : "", sc ? `score ${sc.toFixed(1)}` : ""].filter(Boolean).join(" · ");
-    h += `<button type="button" class="mday" data-goto="${d}" style="--a:${sc ? (.15 + Math.max(0, (sc - 1) / 5) * .85).toFixed(2) : 0}">
-      <span class="mt">${title}<span class="soft">${tags}</span></span>
-      ${lines.map(([k, v]) => `<span class="ml"><i>${k}</i> ${v}</span>`).join("")}
-      ${e.sh ? '<span class="ml flag">Had thoughts of self-harm</span>' : ""}</button>`;
-  }
-  $("mdays").innerHTML = h;
+  window.UbiCycles.render($("cyc"), { entries, KEYS, GROUPS, score, addDays, parse, today, esc, STRESS_CAUSES, SC });
 }
 
 // ---------- editing & sync ----------
@@ -276,6 +219,11 @@ async function pull() {
 }
 
 document.addEventListener("click", ev => {
+  if (view === "month") {
+    if (window.UbiCycles.click(ev, $("cyc"), renderMonth)) return;
+    const row = ev.target.closest("tr[data-goto]");
+    if (row) { cur = row.dataset.goto; setView("day"); return; }
+  }
   const b = ev.target.closest("button"); if (!b) return;
   if (b.dataset.v) { const k = b.parentNode.dataset.k, v = +b.dataset.v; change(e => { if (e.r[k] === v) delete e.r[k]; else e.r[k] = v; }); }
   else if (b.dataset.f) { const f = b.dataset.f; change(e => { e.flow = e.flow === f ? "" : f; }); }
@@ -306,8 +254,6 @@ $("next").onclick = () => { if (cur < today()) { cur = addDays(cur, 1); render()
 $("dpick").onchange = e => { if (e.target.value && e.target.value <= today()) { cur = e.target.value; render(); } };
 $("tabDay").onclick = () => setView("day");
 $("tabMonth").onclick = () => setView("month");
-$("mprev").onclick = () => { const [y, m] = month.split("-").map(Number); month = ymd(new Date(y, m - 2, 1)).slice(0, 7); renderMonth(); };
-$("mnext").onclick = () => { const [y, m] = month.split("-").map(Number); const n = ymd(new Date(y, m, 1)).slice(0, 7); if (n <= today().slice(0, 7)) { month = n; renderMonth(); } };
 $("medEdit").onclick = () => { editMeds = !editMeds; render(); };
 $("medAdd").onsubmit = ev => {
   ev.preventDefault();
