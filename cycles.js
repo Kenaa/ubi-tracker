@@ -9,7 +9,7 @@ const PHASE = { M: "Menstrual", F: "Follicular", O: "Ovulation", L: "Luteal", "?
 const HABIT_TAGS = [["drinking", "alcohol"], ["smoking", "smoking"], ["diet", "junk food"], ["caffeine", "lots of caffeine"]];
 const DAY = 864e5;
 
-let ctx, opts = { layout: "stacked", summary: "bullets" }, offset = 0, charts = {};
+let ctx, opts = { layout: "overlay", summary: "bullets" }, offset = 0, charts = {};
 const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
 const f1 = n => n.toFixed(1);
 const diff = (a, b) => Math.round((ctx.parse(b) - ctx.parse(a)) / DAY);

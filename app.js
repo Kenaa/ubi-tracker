@@ -172,7 +172,7 @@ function renderStrip() {
 // ---------- cycle report (cycles.js) ----------
 let view = "day";
 const qs = new URLSearchParams(location.search);
-window.UbiCycles.setOptions({ layout: qs.get("layout") || "stacked", summary: qs.get("summary") || "bullets" });
+window.UbiCycles.setOptions({ layout: qs.get("layout") || "overlay", summary: qs.get("summary") || "bullets" });
 function setView(v) {
   view = v;
   $("tabDay").setAttribute("aria-pressed", v === "day"); $("tabMonth").setAttribute("aria-pressed", v === "month");
