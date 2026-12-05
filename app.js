@@ -99,11 +99,12 @@ const scaleGroup = ([t, h, items]) => `<section><h2>${t}</h2>${h ? `<p class="hi
  ${items.map(([k, l]) => `<div class="row" role="group" aria-label="${l}"><div class="q">${l}</div><div class="scale" data-k="${k}">${
    [1, 2, 3, 4, 5, 6].map(n => `<button type="button" data-v="${n}" aria-label="${n}, ${SCALE[n - 1]}">${n}</button>`).join("")}</div></div>`).join("")}</section>`;
 $("groups").innerHTML = GROUPS.map(scaleGroup).join("");
-$("stressScale").innerHTML = `<div class="legend"><span>1 ${SCALE[0].toLowerCase()}</span><span>6 ${SCALE[5].toLowerCase()}</span></div>
+const setHTML = (id, h) => { const el = $(id); if (el) el.innerHTML = h; };
+setHTML("stressScale", `<div class="legend"><span>1 ${SCALE[0].toLowerCase()}</span><span>6 ${SCALE[5].toLowerCase()}</span></div>
  <div class="scale" data-k="${STRESS_KEY}" role="group" aria-label="Stress or conflict today">${[1, 2, 3, 4, 5, 6].map(n =>
-  `<button type="button" data-v="${n}" aria-label="${n}, ${SCALE[n - 1]}">${n}</button>`).join("")}</div>`;
+  `<button type="button" data-v="${n}" aria-label="${n}, ${SCALE[n - 1]}">${n}</button>`).join("")}</div>`);
 $("flow").innerHTML = FLOWS.map(([k, l]) => `<button type="button" data-f="${k}">${l}</button>`).join("");
-for (const t in TOGGLES) $(t).innerHTML = TOGGLES[t].map(([k, l]) => `<button type="button" data-t="${t}" data-i="${k}">${l}</button>`).join("");
+for (const t in TOGGLES) setHTML(t, TOGGLES[t].map(([k, l]) => `<button type="button" data-t="${t}" data-i="${k}">${l}</button>`).join(""));
 let editMeds = false;
 function renderMeds(e) {
   const taken = new Set(e.medsTaken || []);
