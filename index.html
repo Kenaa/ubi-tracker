@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=10">
+<link rel="stylesheet" href="style.css?v=11">
 </head>
 <body>
 <!-- Sign-in screen -->
@@ -39,7 +39,8 @@
   <h1><span>Ubi's daily check-in</span><span id="sync">Connecting…</span></h1>
   <div class="tabs" role="group" aria-label="View">
    <button type="button" id="tabDay" aria-pressed="true">Day</button>
-   <button type="button" id="tabMonth" aria-pressed="false">Cycle report</button>
+   <button type="button" id="tabMonth" aria-pressed="false">Cycles</button>
+   <button type="button" id="tabYear" aria-pressed="false">Year</button>
   </div>
   <div id="dayHead">
   <div class="datebar">
@@ -53,6 +54,10 @@
   </div>
  </div>
 </header>
+
+<main class="wrap" id="yearMain" hidden>
+ <div id="yr"></div>
+</main>
 
 <main class="wrap" id="monthMain" hidden>
  <div id="cyc"></div>
@@ -117,9 +122,9 @@
 </main>
 </div>
 
-<script src="config.js?v=10"></script>
-<script src="vendor/supabase-2.118.0.js?v=10"></script>
-<script src="cycles.js?v=10"></script>
-<script src="app.js?v=10"></script>
+<script src="config.js?v=11"></script>
+<script src="vendor/supabase-2.118.0.js?v=11"></script>
+<script src="cycles.js?v=11"></script>
+<script src="app.js?v=11"></script>
 </body>
 </html>
