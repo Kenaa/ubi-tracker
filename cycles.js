@@ -9,7 +9,7 @@ const PHASE = { M: "Menstrual", F: "Follicular", O: "Ovulation", L: "Luteal", "?
 const HABIT_TAGS = [["drinking", "alcohol"], ["smoking", "smoking"], ["diet", "junk food"], ["caffeine", "lots of caffeine"]];
 const DAY = 864e5;
 
-let ctx, opts = { layout: "overlay", summary: "bullets" }, offset = 0, charts = {};
+let ctx, opts = { layout: "overlay", summary: "bullets" }, offset = 0, charts = {}, calMonth = null;
 const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
 const f1 = n => n.toFixed(1);
 const diff = (a, b) => Math.round((ctx.parse(b) - ctx.parse(a)) / DAY);
@@ -225,6 +225,39 @@ function tipText(id, cd) {
   return `<b>Day ${cd}</b> · ${date}${PHASE[phase(ch.c, cd)]}${vals.length ? " · " + vals.join(" · ") : " · not rated"}`;
 }
 
+
+// ---------- calendar ----------
+// Score dots use one hue, light to dark (1-6). Period days get a bar, luteal days a tint.
+const LEVEL = s => s == null ? 0 : s < 2 ? 1 : s < 3 ? 2 : s < 4 ? 3 : s < 5 ? 4 : 5;
+function calendar(list) {
+  const { entries, today, esc } = ctx, t = today();
+  const m = calMonth || t.slice(0, 7), [Y, M] = m.split("-").map(Number);
+  const ph = {};
+  for (const c of list) for (const x of dayRecords(c)) if (+x.d.slice(0, 4) === Y && +x.d.slice(5, 7) === M) ph[x.d] = x;
+  const first = new Date(Y, M - 1, 1), days = new Date(Y, M, 0).getDate();
+  const lead = (first.getDay() + 6) % 7; // weeks start Monday
+  const wd = [...Array(7)].map((_, i) => new Date(2024, 0, 1 + i).toLocaleDateString(undefined, { weekday: "narrow" }));
+  const minM = (Object.keys(entries).sort()[0] || t).slice(0, 7);
+  let g = wd.map(w => `<div class="cw">${w}</div>`).join("") + `<div></div>`.repeat(lead);
+  for (let i = 1; i <= days; i++) {
+    const d = `${m}-${String(i).padStart(2, "0")}`, e = entries[d], x = ph[d], fut = d > t;
+    const s = x?.s ?? null, lv = LEVEL(s);
+    const per = ["light", "medium", "heavy"].includes(e?.flow), spot = e?.flow === "spotting";
+    const lbl = ctx.parse(d).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" }) +
+      (s != null ? `, score ${f1(s)}` : e ? ", logged, not rated" : ", not logged") + (per ? ", period" : "") + (x && x.ph !== "?" ? `, ${PHASE[x.ph].toLowerCase()} phase` : "");
+    g += fut ? `<div class="cd fut"><span>${i}</span></div>`
+      : `<button type="button" class="cd ${x?.ph === "L" ? "lut" : ""} ${d === t ? "today" : ""}" data-goto="${d}" aria-label="${esc(lbl)}">
+        <span>${i}</span><i class="dot l${lv}${!s && e ? " lg0" : ""}"></i>${per ? '<b class="per"></b>' : spot ? '<b class="per sp"></b>' : ""}</button>`;
+  }
+  const title = first.toLocaleDateString(undefined, { month: "long", year: "numeric" });
+  return `<section class="rcard cal"><div class="calhead"><h3>${title}</h3><div class="cynav">
+    <button type="button" class="nav" data-cal="-1" ${m <= minM ? "disabled" : ""} aria-label="Previous month">‹</button>
+    <button type="button" class="nav" data-cal="1" ${m >= t.slice(0, 7) ? "disabled" : ""} aria-label="Next month">›</button></div></div>
+    <p class="hint">Dot = DRSP score for the day. Tap a day to open it.</p>
+    <div class="calgrid">${g}</div>
+    <div class="lg calk"><span class="ramp">${[1, 2, 3, 4, 5].map(l => `<i class="dot l${l}"></i>`).join("")} score 1 → 6</span>
+    <span><i class="dot lg0"></i>logged, not rated</span><span><b class="per"></b>period</span><span><i class="swL"></i>luteal</span></div></section>`;
+}
 // ---------- page ----------
 function render(el, c0) {
   ctx = c0; charts = {};
@@ -253,6 +286,7 @@ function render(el, c0) {
     <div class="cynav"><button type="button" class="nav" data-cy="older" ${offset >= maxOff ? "disabled" : ""} aria-label="Older cycles">‹</button>
     <button type="button" class="nav" data-cy="newer" ${offset === 0 ? "disabled" : ""} aria-label="Newer cycles">›</button>
     <button type="button" class="printbtn" data-cy="print">Print / PDF</button></div></div>
+    ${calendar(list)}
     <section class="rcard"><h3>Summary</h3>${sumHTML}
     <p class="disc">A summary of Ubi's own daily ratings to help a conversation with a doctor. It is not a diagnosis. Possible causes are associations in the records, not proof.</p></section>`;
 
@@ -307,6 +341,12 @@ function render(el, c0) {
   el.innerHTML = h;
 }
 function click(ev, el, rerender) {
+  const cb = ev.target.closest("[data-cal]");
+  if (cb) {
+    const [y, m] = (calMonth || ctx.today().slice(0, 7)).split("-").map(Number), n = new Date(y, m - 1 + +cb.dataset.cal, 1);
+    calMonth = n.getFullYear() + "-" + String(n.getMonth() + 1).padStart(2, "0");
+    rerender(); return true;
+  }
   const b = ev.target.closest("[data-cy]");
   if (b) {
     if (b.dataset.cy === "older") { offset++; rerender(); }
