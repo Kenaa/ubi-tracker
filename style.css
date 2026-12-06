@@ -117,23 +117,21 @@ table.days{break-inside:auto}.days tr{break-inside:avoid}
 .calhead{display:flex;justify-content:space-between;align-items:center}
 .calgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:8px 0 4px}
 .cw{text-align:center;font-size:12px;color:var(--soft);font-weight:600}
-.cd{position:relative;aspect-ratio:1/1.35;min-height:52px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:4px 0 0;
+.cd{position:relative;aspect-ratio:1/1.15;min-height:48px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:4px 0 0;
  display:flex;flex-direction:column;align-items:center;gap:2px;font-size:14px;font-weight:600}
 .cd.lut{background:var(--phL)}
 .cd.today{outline:2px solid var(--berry);outline-offset:-1px}
 .cd.fut{opacity:.35;border-style:dashed}
-.cd small{font-size:10px;line-height:1;color:var(--soft);font-weight:600;min-height:10px}
 .dw{height:20px;display:flex;align-items:center;justify-content:center}
-.dot{display:inline-block;border-radius:50%;flex:none;width:12px;height:12px}
-.dot.s1{width:8px;height:8px}.dot.s2{width:11px;height:11px}.dot.s3{width:14px;height:14px}.dot.s4{width:17px;height:17px}.dot.s5{width:20px;height:20px}
+.dot{display:inline-block;border-radius:50%;flex:none;width:14px;height:14px}
 .dot.pm{background:var(--cm)}.dot.pf{background:var(--cf)}.dot.po{background:var(--co)}.dot.pl{background:var(--cl)}.dot.pu{background:var(--soft)}
-.dot.ring{background:transparent!important;width:10px;height:10px;border:2px solid var(--soft)}
+.dot.ring{background:transparent!important;width:12px;height:12px;border:2px solid var(--soft)}
 .dot.pm.ring{border-color:var(--cm)}.dot.pf.ring{border-color:var(--cf)}.dot.po.ring{border-color:var(--co)}.dot.pl.ring{border-color:var(--cl)}
 .per{position:absolute;left:22%;right:22%;bottom:5px;height:4px;border-radius:2px;background:var(--berry)}
 .per.sp{background:none;border-bottom:2px dotted var(--berry);height:0}
 .calk{font-size:12px;color:var(--soft);gap:6px 14px}
-.calk .dot{border-radius:50%}
-.calk .ramp{display:inline-flex;align-items:center;gap:3px}
+.calk i.dot{width:12px;height:12px;border-radius:50%}
+.calk i.dot.ring{width:10px;height:10px}
 .calk .per{position:static;display:inline-block;width:16px}
 .calk i.swL{width:12px;height:12px;border:1px solid var(--line)}
 
