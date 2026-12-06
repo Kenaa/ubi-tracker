@@ -227,8 +227,9 @@ function tipText(id, cd) {
 
 
 // ---------- calendar ----------
-// Score dots use one hue, light to dark (1-6). Period days get a bar, luteal days a tint.
+// Dot colour = cycle phase; dot size and the small number = DRSP score (1-6).
 const LEVEL = s => s == null ? 0 : s < 2 ? 1 : s < 3 ? 2 : s < 4 ? 3 : s < 5 ? 4 : 5;
+const PH_CLASS = { M: "pm", F: "pf", O: "po", L: "pl", "?": "pu" };
 function calendar(list) {
   const { entries, today, esc } = ctx, t = today();
   const m = calMonth || t.slice(0, 7), [Y, M] = m.split("-").map(Number);
@@ -246,17 +247,19 @@ function calendar(list) {
     const lbl = ctx.parse(d).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" }) +
       (s != null ? `, score ${f1(s)}` : e ? ", logged, not rated" : ", not logged") + (per ? ", period" : "") + (x && x.ph !== "?" ? `, ${PHASE[x.ph].toLowerCase()} phase` : "");
     g += fut ? `<div class="cd fut"><span>${i}</span></div>`
-      : `<button type="button" class="cd ${x?.ph === "L" ? "lut" : ""} ${d === t ? "today" : ""}" data-goto="${d}" aria-label="${esc(lbl)}">
-        <span>${i}</span><i class="dot l${lv}${!s && e ? " lg0" : ""}"></i>${per ? '<b class="per"></b>' : spot ? '<b class="per sp"></b>' : ""}</button>`;
+      : `<button type="button" class="cd ${d === t ? "today" : ""}" data-goto="${d}" aria-label="${esc(lbl)}">
+        <span>${i}</span><span class="dw">${e ? `<i class="dot ${PH_CLASS[x?.ph || "?"]} s${lv}${s == null ? " ring" : ""}"></i>` : ""}</span>
+        <small>${s != null ? f1(s) : ""}</small>${spot ? '<b class="per sp"></b>' : ""}</button>`;
   }
   const title = first.toLocaleDateString(undefined, { month: "long", year: "numeric" });
   return `<section class="rcard cal"><div class="calhead"><h3>${title}</h3><div class="cynav">
     <button type="button" class="nav" data-cal="-1" ${m <= minM ? "disabled" : ""} aria-label="Previous month">‹</button>
     <button type="button" class="nav" data-cal="1" ${m >= t.slice(0, 7) ? "disabled" : ""} aria-label="Next month">›</button></div></div>
-    <p class="hint">Dot = DRSP score for the day. Tap a day to open it.</p>
+    <p class="hint">Dot colour = cycle phase. Bigger dot and the number = higher PMDD (DRSP) score. Tap a day to open it.</p>
     <div class="calgrid">${g}</div>
-    <div class="lg calk"><span class="ramp">${[1, 2, 3, 4, 5].map(l => `<i class="dot l${l}"></i>`).join("")} score 1 → 6</span>
-    <span><i class="dot lg0"></i>logged, not rated</span><span><b class="per"></b>period</span><span><i class="swL"></i>luteal</span></div></section>`;
+    <div class="lg calk">${[["pm", "Period"], ["pf", "Follicular"], ["po", "Ovulation"], ["pl", "Luteal"]].map(([c, l]) => `<span><i class="dot ${c} s3"></i>${l}</span>`).join("")}</div>
+    <div class="lg calk"><span class="ramp">${[1, 3, 5].map(l => `<i class="dot pu s${l}"></i>`).join("")} score low → high</span><span><i class="dot pu ring s0"></i>logged, not rated</span>
+    <span><b class="per sp"></b>spotting</span></div></section>`;
 }
 // ---------- page ----------
 function render(el, c0) {
