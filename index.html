@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=14">
+<link rel="stylesheet" href="style.css?v=15">
 </head>
 <body>
 <!-- Sign-in screen -->
@@ -73,6 +73,11 @@
   <p class="hint">Flow on this day. Tap again to clear.</p>
   <div class="chips" id="flow"></div>
  </section>
+ <section>
+  <h2>Cycle phase</h2>
+  <p class="hint" id="phaseHint">Optional. Tap the phase you're in, if you know it. Tap again to clear.</p>
+  <div class="chips" id="phase"></div>
+ </section>
  <div id="groups"></div>
  <div class="part">
   <h2>Additional categories</h2>
@@ -122,9 +127,9 @@
 </main>
 </div>
 
-<script src="config.js?v=14"></script>
-<script src="vendor/supabase-2.118.0.js?v=14"></script>
-<script src="cycles.js?v=14"></script>
-<script src="app.js?v=14"></script>
+<script src="config.js?v=15"></script>
+<script src="vendor/supabase-2.118.0.js?v=15"></script>
+<script src="cycles.js?v=15"></script>
+<script src="app.js?v=15"></script>
 </body>
 </html>
