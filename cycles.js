@@ -47,6 +47,18 @@ function phase(c, cd) {
   if (cd >= c.L - 14) return "O";
   return c.partial ? "?" : "F";
 }
+// A phase Ubi logged herself (entry.phase = M/F/O/L) wins over the estimate.
+const LOGGED = { M: 1, F: 1, O: 1, L: 1 };
+const loggedPhase = d => { const p = ctx.entries[d]?.phase; return LOGGED[p] ? p : null; };
+const phaseAt = (c, cd) => loggedPhase(ctx.addDays(c.start, cd - 1)) || phase(c, cd);
+// Estimated phase for one date (ignores what was logged), for the Day screen.
+function estimate(c0, d) {
+  ctx = c0;
+  const c = cycles().list.find(c => c.start <= d && (!c.next || d < c.next));
+  if (!c) return null;
+  const p = phase(c, diff(c.start, d) + 1);
+  return p === "?" ? null : p;
+}
 
 // ---------- day records and tags ----------
 function regularMeds(dayList) {
@@ -75,7 +87,7 @@ function dayRecords(c) {
   for (let i = 0; i < c.days; i++) {
     const d = addDays(c.start, i), e = entries[d], cd = i + 1;
     const s = e && KEYS.some(k => Number.isFinite(e.r?.[k])) ? score(e) : null;
-    out.push({ d, cd, ph: phase(c, cd), e, s, core: CORE.map(([, , keys]) => e ? avgOf(e, keys) : null),
+    out.push({ d, cd, ph: phaseAt(c, cd), own: !!loggedPhase(d), e, s, core: CORE.map(([, , keys]) => e ? avgOf(e, keys) : null),
       lateLuteal: !c.unknown && cd > c.L - 7, follicular: !c.unknown && !c.partial && cd >= 4 && cd <= 10 && cd <= c.L - 12 });
   }
   return out;
@@ -182,7 +194,7 @@ function chart(id, c, recs, series, { H = 170, PR = 10, endLabels = false } = {}
   let g = "";
   // phase bands
   let run = null; const bands = [];
-  for (let cd = 1; cd <= L; cd++) { const p = phase(c, cd); if (!run || run.p !== p) bands.push(run = { p, a: cd, b: cd }); else run.b = cd; }
+  for (let cd = 1; cd <= L; cd++) { const p = phaseAt(c, cd); if (!run || run.p !== p) bands.push(run = { p, a: cd, b: cd }); else run.b = cd; }
   for (const b of bands) {
     if (b.p === "F" || b.p === "?") continue;
     const x0 = x(b.a) - (b.a > 1 ? iw / (L - 1) / 2 : 0), x1 = x(b.b) + (b.b < L ? iw / (L - 1) / 2 : 0);
@@ -222,7 +234,7 @@ function tipText(id, cd) {
   const r = ch.recs.find(x => x.cd === cd);
   const vals = ch.series.map(s => { const p = s.pts.find(p => p[0] === cd); return p ? `${s.name} ${f1(p[1])}` : null; }).filter(Boolean);
   const date = r ? ctx.parse(r.d).toLocaleDateString(undefined, { day: "numeric", month: "short" }) + " · " : "";
-  return `<b>Day ${cd}</b> · ${date}${PHASE[phase(ch.c, cd)]}${vals.length ? " · " + vals.join(" · ") : " · not rated"}`;
+  return `<b>Day ${cd}</b> · ${date}${PHASE[phaseAt(ch.c, cd)]}${vals.length ? " · " + vals.join(" · ") : " · not rated"}`;
 }
 
 
@@ -244,19 +256,19 @@ function calendar(list) {
     const s = x?.s ?? null;
     const per = ["light", "medium", "heavy"].includes(e?.flow), spot = e?.flow === "spotting";
     const lbl = ctx.parse(d).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" }) +
-      (e ? ", logged" : ", not logged") + (per ? ", period" : "") + (x && x.ph !== "?" ? `, ${PHASE[x.ph].toLowerCase()} phase` : "");
+      (e ? ", logged" : ", not logged") + (per ? ", period" : "") + (x && x.ph !== "?" ? `, ${PHASE[x.ph].toLowerCase()} phase${x.own ? " (logged)" : ""}` : "");
     g += fut ? `<div class="cd fut"><span>${i}</span></div>`
       : `<button type="button" class="cd ${d === t ? "today" : ""}" data-goto="${d}" aria-label="${esc(lbl)}">
-        <span>${i}</span><span class="dw">${e || (x && x.ph !== "?") ? `<i class="dot ${PH_CLASS[x?.ph || "?"]}${e ? "" : " ring"}"></i>` : ""}</span>${spot ? '<b class="per sp"></b>' : ""}</button>`;
+        <span>${i}</span><span class="dw">${e || (x && x.ph !== "?") ? `<i class="dot ${PH_CLASS[x?.ph || "?"]}${e ? "" : " ring"}${x?.own ? " own" : ""}"></i>` : ""}</span>${spot ? '<b class="per sp"></b>' : ""}</button>`;
   }
   const title = first.toLocaleDateString(undefined, { month: "long", year: "numeric" });
   return `<section class="rcard cal"><div class="calhead"><h3>${title}</h3><div class="cynav">
     <button type="button" class="nav" data-cal="-1" ${m <= minM ? "disabled" : ""} aria-label="Previous month">‹</button>
     <button type="button" class="nav" data-cal="1" ${m >= t.slice(0, 7) ? "disabled" : ""} aria-label="Next month">›</button></div></div>
-    <p class="hint">Dot colour = cycle phase. Tap a day to open it.</p>
+    <p class="hint">Dot colour = cycle phase, estimated from period dates unless a phase was logged that day (dot with a centre). Tap a day to open it.</p>
     <div class="calgrid">${g}</div>
     <div class="lg calk">${[["pm", "Period"], ["pf", "Follicular"], ["po", "Ovulation"], ["pl", "Luteal"]].map(([c, l]) => `<span><i class="dot ${c}"></i>${l}</span>`).join("")}</div>
-    <div class="lg calk"><span><i class="dot pu"></i>logged</span><span><i class="dot pu ring"></i>not logged</span><span><b class="per sp"></b>spotting</span></div></section>`;
+    <div class="lg calk"><span><i class="dot pu"></i>logged</span><span><i class="dot pu ring"></i>not logged</span><span><i class="dot pu own"></i>phase logged</span><span><b class="per sp"></b>spotting</span></div></section>`;
 }
 // ---------- page ----------
 function render(el, c0) {
@@ -332,7 +344,7 @@ function render(el, c0) {
       const flow = e?.flow && e.flow !== "none" ? `<span class="tag flow">${esc(e.flow)} flow</span>` : "";
       const note = e?.notes ? `<div class="nt">${esc(e.notes.slice(0, 140))}${e.notes.length > 140 ? "…" : ""}</div>` : "";
       h += `<tr data-goto="${x.d}" class="${x.s == null && !e ? "nolog" : ""}"><td>${ctx.parse(x.d).toLocaleDateString(undefined, { day: "numeric", month: "short" })}</td><td>${x.cd}</td>
-        <td><span class="pc p${x.ph === "?" ? "U" : x.ph}">${x.ph === "?" ? "–" : PHASE[x.ph]}</span></td><td>${x.s != null ? f1(x.s) : "–"}</td>
+        <td><span class="pc p${x.ph === "?" ? "U" : x.ph}">${x.ph === "?" ? "–" : PHASE[x.ph]}${x.own ? " ✓" : ""}</span></td><td>${x.s != null ? f1(x.s) : "–"}</td>
         <td>${sym.join(", ")}${flow}${tg}${e?.sh ? '<span class="tag sh">self-harm thoughts</span>' : ""}${note}</td></tr>`;
     }
     h += `</tbody></table></details>`;
@@ -526,5 +538,5 @@ function yclick(ev, el, rerender) {
   return false;
 }
 window.addEventListener("beforeprint", () => document.querySelectorAll("#cyc details").forEach(d => { d.open = true; }));
-return { render, click, renderYear, yclick, setOptions: o => Object.assign(opts, o) };
+return { render, click, renderYear, yclick, estimate, PHASE, setOptions: o => Object.assign(opts, o) };
 })();

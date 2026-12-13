@@ -37,6 +37,7 @@ const LEGACY = [["stress", "Overall"], ["cfPartner", "Conflict: partner"], ["cfF
   ["stMoney", "Money"], ["stWork", "Work or study"], ["stFamily", "Family"], ["stRel", "Relationship"], ["stHealth", "Health"], ["stOther", "Something else"]];
 const CF_KEYS = [...STRESS_CAUSES.map(([k]) => SC(k)), ...LEGACY.map(i => i[0])];
 const DEFAULT_MEDS = ["Magnesium 350 mg", "Creatine 5 g", "Fluoxetine 20 mg", "Quetiapine 25 mg"];
+const PHASES = [["M", "Menstrual"], ["F", "Follicular"], ["O", "Ovulation"], ["L", "Luteal"]];
 const FLOWS = [["none", "None"], ["spotting", "Spotting"], ["light", "Light"], ["medium", "Medium"], ["heavy", "Heavy"]];
 
 const $ = id => document.getElementById(id);
@@ -72,7 +73,7 @@ function score(e) {
   const v = KEYS.map(k => e.r?.[k]).filter(Number.isFinite);
   return v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0;
 }
-const hasData = e => CF_KEYS.some(k => Number.isFinite(e.r?.[k])) || !!e.flow || !!e.meds || !!e.notes || !!e.sh ||
+const hasData = e => CF_KEYS.some(k => Number.isFinite(e.r?.[k])) || !!e.flow || !!e.phase || !!e.meds || !!e.notes || !!e.sh ||
   !!e.medsTaken?.length || Object.keys(TOGGLES).some(t => Object.values(e[t] || {}).some(Boolean));
 const bleeding = d => ["light", "medium", "heavy"].includes(entries[d]?.flow);
 function cycleDay(d) {
@@ -112,6 +113,7 @@ function renderCauseRows(e) {
   el.innerHTML = picked.length ? `<div class="legend"><span>1 ${SCALE[0].toLowerCase()}</span><span>6 ${SCALE[5].toLowerCase()}</span></div>` +
     picked.map(([k, l]) => scaleRow(SC(k), l)).join("") : "";
 }
+$("phase").innerHTML = PHASES.map(([k, l]) => `<button type="button" data-ph="${k}">${l}</button>`).join("");
 $("flow").innerHTML = FLOWS.map(([k, l]) => `<button type="button" data-f="${k}">${l}</button>`).join("");
 for (const t in TOGGLES) setHTML(t, TOGGLES[t].map(([k, l]) => `<button type="button" data-t="${t}" data-i="${k}">${l}</button>`).join(""));
 let editMeds = false;
@@ -146,6 +148,12 @@ function render() {
   document.querySelectorAll("#flow button").forEach(b => {
     const on = (e.flow || "") === b.dataset.f; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on);
   });
+  document.querySelectorAll("#phase button").forEach(b => {
+    const on = e.phase === b.dataset.ph; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on);
+  });
+  const est = window.UbiCycles.estimate(ctx(), cur), estName = PHASES.find(p => p[0] === est)?.[1];
+  $("phaseHint").textContent = (estName ? `Estimated from period dates: ${estName.toLowerCase()}. ` : "") +
+    (e.phase ? "Logged by you, used in the reports. Tap again to clear." : "Optional. Tap the phase you're in, if you know it.");
   document.querySelectorAll("button[data-t]").forEach(b => {
     const on = !!e[b.dataset.t]?.[b.dataset.i]; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on);
   });
@@ -182,12 +190,9 @@ function setView(v) {
   if (v === "month") renderMonth(); else if (v === "year") renderYear(); else render();
   window.scrollTo(0, 0);
 }
-function renderYear() {
-  window.UbiCycles.renderYear($("yr"), { entries, KEYS, GROUPS, score, addDays, parse, today, esc, STRESS_CAUSES, SC });
-}
-function renderMonth() {
-  window.UbiCycles.render($("cyc"), { entries, KEYS, GROUPS, score, addDays, parse, today, esc, STRESS_CAUSES, SC });
-}
+const ctx = () => ({ entries, KEYS, GROUPS, score, addDays, parse, today, esc, STRESS_CAUSES, SC });
+function renderYear() { window.UbiCycles.renderYear($("yr"), ctx()); }
+function renderMonth() { window.UbiCycles.render($("cyc"), ctx()); }
 
 // ---------- editing & sync ----------
 function change(fn) {
@@ -231,6 +236,7 @@ document.addEventListener("click", ev => {
   }
   const b = ev.target.closest("button"); if (!b) return;
   if (b.dataset.v) { const k = b.parentNode.dataset.k, v = +b.dataset.v; change(e => { if (e.r[k] === v) delete e.r[k]; else e.r[k] = v; }); }
+  else if (b.dataset.ph) { const p = b.dataset.ph; change(e => { if (e.phase === p) delete e.phase; else e.phase = p; }); }
   else if (b.dataset.f) { const f = b.dataset.f; change(e => { e.flow = e.flow === f ? "" : f; }); }
   else if (b.dataset.t) {
     const t = b.dataset.t, i = b.dataset.i;
