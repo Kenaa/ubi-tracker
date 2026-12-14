@@ -47,12 +47,10 @@ header h1{margin:0;font-size:15px;font-weight:600;opacity:.85;display:flex;justi
 .cyhead{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;padding:18px 0 4px;flex-wrap:wrap}
 .cyhead h2{font-size:24px}
 .cyhead .hint{margin:2px 0 0}
-.cynav{display:flex;gap:6px;align-items:center}
+.cynav{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .cynav .nav{width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:var(--blush);font-size:20px}
 .cynav .nav:disabled{opacity:.3}
 .printbtn{min-height:40px;padding:0 14px;border-radius:20px;border:1px solid var(--berry);background:var(--bg);color:var(--berry);font-weight:700}
-.savebox{border:1px solid var(--berry);border-radius:14px;padding:10px 14px 12px;margin:12px 0;background:var(--blush)}
-.savebox p{margin:0 0 8px;font-size:15px}
 .rcard{border:1px solid var(--line);border-radius:14px;padding:14px 14px 10px;margin:12px 0}
 .rcard h3{margin:0 0 4px;font-size:18px}
 .finds{list-style:none;margin:6px 0 0;padding:0}
@@ -110,7 +108,7 @@ table.days{width:100%;border-collapse:collapse;font-size:13px;margin-bottom:8px}
  .rcard{border-color:#ccc}
  .chart,.cmp,.finds li,.story p,.lg{break-inside:avoid}
  h3,.ct{break-after:avoid}
- .printbtn,.savebox,[data-cal]{display:none!important}
+ .printbtn,[data-cal]{display:none!important}
  details{border-top:1px solid var(--line);padding:6px 0}
 summary{font-weight:600;min-height:40px;display:flex;align-items:center;cursor:pointer}
 table.days{break-inside:auto}.days tr{break-inside:avoid}
