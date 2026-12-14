@@ -363,7 +363,8 @@ function click(ev, el, rerender) {
   if (b) {
     if (b.dataset.cy === "older") { offset++; rerender(); }
     else if (b.dataset.cy === "newer") { offset = Math.max(0, offset - 1); rerender(); }
-    else if (b.dataset.cy === "print") { el.querySelectorAll("details").forEach(d => { d.open = true; }); window.print(); }
+    else if (b.dataset.cy === "print") printReport(el, "cy");
+    else if (b.dataset.cy === "save") saveReport(el, "Cycle report");
     return true;
   }
   const svg = ev.target.closest("svg[data-chart]");
@@ -522,7 +523,8 @@ function yclick(ev, el, rerender) {
     const cy = +ctx.today().slice(0, 4), Y = year || cy;
     if (b.dataset.yr === "older") { year = Y - 1; rerender(); }
     else if (b.dataset.yr === "newer") { year = Math.min(cy, Y + 1); rerender(); }
-    else window.print();
+    else if (b.dataset.yr === "print") printReport(el, "yr");
+    else if (b.dataset.yr === "save") saveReport(el, `Year ${Y} report`);
     return true;
   }
   const svg = ev.target.closest("svg[data-ychart]");
@@ -536,6 +538,44 @@ function yclick(ev, el, rerender) {
     return true;
   }
   return false;
+}
+// Print, with a fallback for the app saved to the home screen: there the
+// browser may ignore window.print() without any error. If no print dialog
+// starts, offer the report as a self-contained file to share or save, which
+// can then be opened and printed (or sent to a doctor) from the phone.
+function printReport(el, k) {
+  el.querySelectorAll("details").forEach(d => { d.open = true; });
+  let started = false;
+  const on = () => { started = true; };
+  window.addEventListener("beforeprint", on);
+  try { window.print(); } catch (e) { /* treated as not started */ }
+  setTimeout(() => {
+    window.removeEventListener("beforeprint", on);
+    if (started || el.querySelector(".savebox")) return;
+    el.querySelector(".cyhead")?.insertAdjacentHTML("afterend", `<div class="savebox" role="status">
+      <p>Printing didn't open here. Save the report as a file instead, then open it to print, save as PDF or send it.</p>
+      <button type="button" class="printbtn" data-${k}="save">Save or share report</button></div>`);
+  }, 1200);
+}
+function reportHTML(el, title) {
+  const css = [...document.styleSheets].map(s => { try { return [...s.cssRules].map(r => r.cssText).join("\n"); } catch (e) { return ""; } }).join("\n");
+  const c = el.cloneNode(true);
+  c.querySelectorAll(".cynav,.savebox,.tip,[data-cal]").forEach(n => n.remove());
+  c.querySelectorAll("details").forEach(d => { d.open = true; });
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${ctx.esc(title)}</title><style>${css}
+:root{color-scheme:light}.wrap{padding-bottom:24px}</style></head>
+<body><main class="wrap" id="${el.parentNode.id}">${c.innerHTML}</main></body></html>`;
+}
+async function saveReport(el, title) {
+  const name = `${title} ${ctx.today()}.html`;
+  const file = new File([reportHTML(el, title)], name, { type: "text/html" });
+  if (navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file], title }); return; }
+    catch (e) { if (e.name === "AbortError") return; }
+  }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name;
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 window.addEventListener("beforeprint", () => document.querySelectorAll("#cyc details").forEach(d => { d.open = true; }));
 return { render, click, renderYear, yclick, estimate, PHASE, setOptions: o => Object.assign(opts, o) };
