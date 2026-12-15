@@ -297,7 +297,8 @@ function render(el, c0) {
   let h = `<div class="cyhead"><div><h2>Cycle report</h2><p class="hint">${esc(range)}</p></div>
     <div class="cynav"><button type="button" class="nav" data-cy="older" ${offset >= maxOff ? "disabled" : ""} aria-label="Older cycles">‹</button>
     <button type="button" class="nav" data-cy="newer" ${offset === 0 ? "disabled" : ""} aria-label="Newer cycles">›</button>
-    <button type="button" class="printbtn" data-cy="print">Print / PDF</button></div></div>
+    <button type="button" class="printbtn" data-cy="print">Print / PDF</button>
+    <button type="button" class="printbtn" data-cy="save">Save / share</button></div></div>
     ${calendar(list)}
     <section class="rcard"><h3>Summary</h3>${sumHTML}
     <p class="disc">A summary of Ubi's own daily ratings to help a conversation with a doctor. It is not a diagnosis. Possible causes are associations in the records, not proof.</p></section>`;
@@ -363,7 +364,7 @@ function click(ev, el, rerender) {
   if (b) {
     if (b.dataset.cy === "older") { offset++; rerender(); }
     else if (b.dataset.cy === "newer") { offset = Math.max(0, offset - 1); rerender(); }
-    else if (b.dataset.cy === "print") printReport(el, "cy");
+    else if (b.dataset.cy === "print") printReport(el);
     else if (b.dataset.cy === "save") saveReport(el, "Cycle report");
     return true;
   }
@@ -486,7 +487,8 @@ function renderYear(el, c0) {
   let h = `<div class="cyhead"><div><h2>Year ${Y}</h2><p class="hint">Trends across the year</p></div>
     <div class="cynav"><button type="button" class="nav" data-yr="older" ${Y <= firstYear ? "disabled" : ""} aria-label="Previous year">‹</button>
     <button type="button" class="nav" data-yr="newer" ${Y >= +t.slice(0, 4) ? "disabled" : ""} aria-label="Next year">›</button>
-    <button type="button" class="printbtn" data-yr="print">Print / PDF</button></div></div>
+    <button type="button" class="printbtn" data-yr="print">Print / PDF</button>
+    <button type="button" class="printbtn" data-yr="save">Save / share</button></div></div>
     <section class="rcard"><h3>Summary</h3><ul class="finds">${F.map(f => `<li class="${f.note ? "soft" : ""}">${f.tags.length ? `<span class="tags">${f.tags.map(x => `<span class="tag">${esc(x)}</span>`).join("")}</span>` : ""}${f.b}</li>`).join("")}</ul>
     <p class="disc">A summary of Ubi's own daily ratings to help a conversation with a doctor. It is not a diagnosis. Possible causes are associations in the records, not proof.</p></section>`;
   if (yc.length) {
@@ -523,7 +525,7 @@ function yclick(ev, el, rerender) {
     const cy = +ctx.today().slice(0, 4), Y = year || cy;
     if (b.dataset.yr === "older") { year = Y - 1; rerender(); }
     else if (b.dataset.yr === "newer") { year = Math.min(cy, Y + 1); rerender(); }
-    else if (b.dataset.yr === "print") printReport(el, "yr");
+    else if (b.dataset.yr === "print") printReport(el);
     else if (b.dataset.yr === "save") saveReport(el, `Year ${Y} report`);
     return true;
   }
@@ -539,28 +541,18 @@ function yclick(ev, el, rerender) {
   }
   return false;
 }
-// Print, with a fallback for the app saved to the home screen: there the
-// browser may ignore window.print() without any error. If no print dialog
-// starts, offer the report as a self-contained file to share or save, which
-// can then be opened and printed (or sent to a doctor) from the phone.
-function printReport(el, k) {
+// Print / PDF uses the browser's print dialog. The app saved to the home
+// screen may ignore window.print() with no sign (iPhone), so a second button,
+// Save / share, always offers the report as a self-contained file that can be
+// sent, saved, or opened and printed from the phone.
+function printReport(el) {
   el.querySelectorAll("details").forEach(d => { d.open = true; });
-  let started = false;
-  const on = () => { started = true; };
-  window.addEventListener("beforeprint", on);
-  try { window.print(); } catch (e) { /* treated as not started */ }
-  setTimeout(() => {
-    window.removeEventListener("beforeprint", on);
-    if (started || el.querySelector(".savebox")) return;
-    el.querySelector(".cyhead")?.insertAdjacentHTML("afterend", `<div class="savebox" role="status">
-      <p>Printing didn't open here. Save the report as a file instead, then open it to print, save as PDF or send it.</p>
-      <button type="button" class="printbtn" data-${k}="save">Save or share report</button></div>`);
-  }, 1200);
+  try { window.print(); } catch (e) { /* nothing more to do: Save / share is next to it */ }
 }
 function reportHTML(el, title) {
   const css = [...document.styleSheets].map(s => { try { return [...s.cssRules].map(r => r.cssText).join("\n"); } catch (e) { return ""; } }).join("\n");
   const c = el.cloneNode(true);
-  c.querySelectorAll(".cynav,.savebox,.tip,[data-cal]").forEach(n => n.remove());
+  c.querySelectorAll(".cynav,.tip,[data-cal]").forEach(n => n.remove());
   c.querySelectorAll("details").forEach(d => { d.open = true; });
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${ctx.esc(title)}</title><style>${css}
