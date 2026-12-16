@@ -23,6 +23,27 @@ const IMPACT = ["impWork", "impSocial", "impRel"];
 const itemMean = (dates, k) => mean(dates.map(d => ctx.entries[d]?.r?.[k]).filter(Number.isFinite));
 const listText = a => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a.at(-1);
 
+// ---------- luteal start ----------
+// Notification day = start of the luteal phase. Aiham's rule (Dec 2026): about
+// 10 days after the period. LUTEAL.from: "end" counts from the last bleeding
+// day, "start" from the first day; "next" is LUTEAL.days before the next period.
+const LUTEAL = { from: "end", days: 10 };
+function lutealStart(list, t) {
+  const cur = list[0];
+  if (!cur || cur.unknown) return null;
+  const past = list.filter(c => c.closed && !c.partial).slice(0, 6).map(c => c.bleedLen);
+  const avgBleed = Math.round(mean(past) || 5);
+  const at = (start, bl, L) => LUTEAL.from === "next" ? ctx.addDays(start, L - LUTEAL.days)
+    : ctx.addDays(start, (LUTEAL.from === "end" ? bl - 1 : 0) + LUTEAL.days);
+  // still bleeding: the period's end isn't known yet, so assume at least the usual length
+  const bl = cur.days <= cur.bleedLen ? Math.max(cur.bleedLen, avgBleed) : cur.bleedLen;
+  const d = at(cur.start, bl, cur.L);
+  if (d >= t) return { date: d, exact: cur.days > cur.bleedLen };
+  if (cur.late) return null;
+  return { date: at(ctx.addDays(cur.start, cur.L), avgBleed, cur.L), exact: false };
+}
+const lutealRule = () => LUTEAL.from === "next" ? `${LUTEAL.days} days before the next period` : `${LUTEAL.days} days after the period ${LUTEAL.from === "end" ? "ends" : "starts"}`;
+
 // ---------- heads-up ----------
 // Looks at the days around each past period start (14 before to 4 after).
 // A day counts as hard when its DRSP score is at least 1 point above her usual
@@ -34,6 +55,9 @@ function forecast(c0) {
   ctx = c0;
   const U = window.UbiCycles.use(c0), { list, est } = U.cycles(), t = ctx.today(), cur = list[0];
   if (!cur || cur.unknown) return { status: "noperiod", alerts: [] };
+  const lut = lutealStart(list, t);
+  const lutAlerts = (usually = "") => lut ? [{ id: lut.date + ":luteal", date: lut.date, title: "Luteal phase starts today",
+    body: `Harder days may come before the next period.${usually}` }] : [];
   const starts = list.filter(c => c.next).map(c => c.next).slice(0, 6); // newest first
   const from = ctx.addDays(starts.at(-1) || cur.start, R0);
   const usual = median(Object.keys(ctx.entries).filter(d => d >= from && d <= t).map(scoreOn).filter(v => v != null));
@@ -51,7 +75,7 @@ function forecast(c0) {
     for (const r of hard) { const last = runs.at(-1); if (last && r - last.b <= 2) last.b = r; else runs.push({ a: r, b: r }); }
     runs.sort((p, q) => (q.b - q.a) - (p.b - p.a) || Math.abs(p.b) - Math.abs(q.b));
     win = runs.find(x => x.b - x.a >= 1) || null;
-    if (!win) return { status: "nopattern", cycles: withData.length, usual, line, rows, alerts: [] };
+    if (!win) return { status: "nopattern", cycles: withData.length, usual, line, rows, lut, alerts: lutAlerts() };
   } else win = { a: -7, b: -1 };
 
   // which symptoms rise most in that stretch compared with days 4-10
@@ -64,20 +88,16 @@ function forecast(c0) {
   const rNow = diff(cur.start, t), nextP = ctx.addDays(cur.start, est);
   let A, B;
   if (rNow >= Math.max(0, win.a) && rNow <= win.b) { A = ctx.addDays(cur.start, win.a); B = ctx.addDays(cur.start, win.b); }
-  else if (cur.days > est) return { status: "late", personal, cycles: withData.length, win, syms, usual, line, rows, alerts: [] };
+  else if (cur.late) return { status: "late", personal, cycles: withData.length, win, syms, usual, line, rows, lut, alerts: [] };
   else { A = ctx.addDays(nextP, win.a); B = ctx.addDays(nextP, win.b); }
   if (B < t) { A = ctx.addDays(A, est); B = ctx.addDays(B, est); } // stretch already over this cycle
   const until = diff(t, A);
   const status = until <= 0 ? "now" : until <= 7 ? "soon" : "later";
   const usually = syms.length ? ` Usually: ${listText(syms)}.` : "";
   const basis = personal ? `Based on the last ${withData.length} cycles` : "A general estimate until two cycles are rated";
-  const alerts = [];
-  const pre = ctx.addDays(A, -2);
-  if (pre >= t) alerts.push({ id: pre + ":soon", date: pre, title: "Heads-up: harder days may be coming",
-    body: `${range(A, B)} tend to be harder. ${basis}.${usually}` });
-  if (A >= t) alerts.push({ id: A + ":start", date: A, title: "Harder days may start today",
-    body: `Likely until ${fmt(B)}.${usually} Go gently.` });
-  return { status, A, B, until, personal, cycles: withData.length, win, syms, usual, line, rows, nextP, alerts, basis, usually };
+  // Notifications: one on the day the luteal phase starts (the card still shows the hard stretch).
+  const alerts = lutAlerts(usually);
+  return { status, lut, A, B, until, personal, cycles: withData.length, win, syms, usual, line, rows, nextP, alerts, basis, usually };
 }
 
 function headsHTML(f, push) {
@@ -89,6 +109,7 @@ function headsHTML(f, push) {
   else if (f.status === "late") { cls = "soon"; h = `<b>The period is later than usual</b><p>Harder days could be now or soon, so the heads-up timing is unsure this cycle.${esc(f.syms.length ? ` Usually: ${listText(f.syms)}.` : "")}</p>`; }
   else if (f.status === "nopattern") h = `<b>No regular hard stretch found</b><p>In the last ${f.cycles} cycles no days around the period were harder than usual in most cycles, so there's no heads-up.</p>`;
   else h = `<b>Heads-up for hard days</b><p>Log period flow and rate days, and this will warn before the days that tend to be harder.</p>`;
+  if (f.lut) h += `<p class="lut">Luteal phase ${f.lut.date === ctx.today() ? "starts today" : `from ${esc(fmt(f.lut.date))}`}${f.lut.exact ? "" : " (estimated)"}, ${esc(lutealRule())}.</p>`;
   let how = "";
   if (f.rows && f.status !== "noperiod") {
     how = `<details class="how"><summary>How this is worked out</summary><p>It looks at the 14 days before and 4 days after each of the last few period starts. A day counts as hard when its DRSP score is ${f1(f.line)} or more, one point above the usual score (${f.usual != null ? f1(f.usual) : "–"}). ` +
@@ -105,9 +126,9 @@ const stretchText = w => {
 function pushHTML(p) {
   if (!p || p.state === "off-unavailable") return "";
   if (p.state === "needs-install") return `<p class="pmsg">To get notifications on iPhone, add this app to the Home Screen and open it from there.</p>`;
-  if (p.state === "on") return `<p class="pmsg">Notifications on for this phone, 2 days before and on the first day. <button type="button" class="link" data-push="off">Turn off</button></p>${p.msg ? `<p class="pmsg">${ctx.esc(p.msg)}</p>` : ""}`;
+  if (p.state === "on") return `<p class="pmsg">Notifications on for this phone, on the day the luteal phase starts. <button type="button" class="link" data-push="off">Turn off</button></p>${p.msg ? `<p class="pmsg">${ctx.esc(p.msg)}</p>` : ""}`;
   if (p.state === "denied") return `<p class="pmsg">Notifications are blocked for this app in the phone's settings.</p>`;
-  return `<p class="pmsg"><button type="button" class="pbtn" data-push="on">Notify me before hard days</button></p>${p.msg ? `<p class="pmsg">${ctx.esc(p.msg)}</p>` : ""}`;
+  return `<p class="pmsg"><button type="button" class="pbtn" data-push="on">Notify me when the luteal phase starts</button></p>${p.msg ? `<p class="pmsg">${ctx.esc(p.msg)}</p>` : ""}`;
 }
 
 // ---------- doctor report ----------

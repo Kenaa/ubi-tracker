@@ -249,7 +249,7 @@ async function pushSync(sub, first) {
     if (!sub) { localStorage.removeItem("ubi.push"); renderHeads(); return; }
     const f = forecast || window.UbiInsights.forecast(ctx()), alerts = f.alerts.slice();
     if (first) alerts.unshift({ id: "on:" + Date.now(), date: today(), now: true, title: "Heads-up notifications are on",
-      body: "You'll get a note 2 days before likely harder days, and on the first day." });
+      body: "You'll get a note on the day the luteal phase starts." });
     const json = sub.toJSON(), key = JSON.stringify([json.endpoint, f.alerts]);
     if (!first && key === localStorage.getItem("ubi.pushSent")) return;
     const { error } = await sb.from("push_subs").upsert({ endpoint: json.endpoint, sub: json, alerts,
@@ -270,7 +270,7 @@ async function flush(d) {
   if (saving[d]) { saving[d] = "again"; return; }
   saving[d] = true; const body = pending[d];
   const { error } = await sb.from("entries").upsert({ day: d, data: body, updated_at: new Date().toISOString() });
-  if (!error) { if (pending[d] === body) delete pending[d]; cache(); setSync("Synced"); }
+  if (!error) { if (pending[d] === body) delete pending[d]; cache(); setSync("Synced"); pushSync(); }
   else setSync(!navigator.onLine ? "Offline, saved on this phone" : "Couldn't save: " + String(error.message || error.code || "unknown").slice(0, 120));
   const again = saving[d] === "again"; saving[d] = false;
   if (again || (pending[d] && !error)) setTimeout(() => flush(d), 300);
