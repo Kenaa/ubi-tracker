@@ -570,5 +570,7 @@ async function saveReport(el, title) {
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 window.addEventListener("beforeprint", () => document.querySelectorAll("#cyc details").forEach(d => { d.open = true; }));
-return { render, click, renderYear, yclick, estimate, PHASE, setOptions: o => Object.assign(opts, o) };
+// Shared pieces for insights.js (heads-up and doctor report).
+const use = c0 => { ctx = c0; return { cycles, dayRecords, compare, regularMeds, xChart, legend, CORE, COLORS, PHASE }; };
+return { render, click, renderYear, yclick, estimate, PHASE, use, printReport, saveReport, setOptions: o => Object.assign(opts, o) };
 })();
