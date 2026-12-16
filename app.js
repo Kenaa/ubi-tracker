@@ -158,6 +158,7 @@ function render() {
     const on = !!e[b.dataset.t]?.[b.dataset.i]; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on);
   });
   renderMeds(e);
+  renderHeads();
   if (document.activeElement !== $("meds")) $("meds").value = e.meds || "";
   if (document.activeElement !== $("notes")) $("notes").value = e.notes || "";
   $("sh").checked = !!e.sh; $("care").classList.toggle("show", !!e.sh);
@@ -185,14 +186,78 @@ function setView(v) {
   view = v;
   $("tabDay").setAttribute("aria-pressed", v === "day"); $("tabMonth").setAttribute("aria-pressed", v === "month");
   $("tabYear").setAttribute("aria-pressed", v === "year"); $("yearMain").hidden = v !== "year";
+  $("tabDoc").setAttribute("aria-pressed", v === "doc"); $("docMain").hidden = v !== "doc";
   $("dayHead").hidden = $("dayMain").hidden = v !== "day";
   $("monthMain").hidden = v !== "month";
-  if (v === "month") renderMonth(); else if (v === "year") renderYear(); else render();
+  if (v === "month") renderMonth(); else if (v === "year") renderYear(); else if (v === "doc") renderDoc(); else render();
   window.scrollTo(0, 0);
 }
 const ctx = () => ({ entries, KEYS, GROUPS, score, addDays, parse, today, esc, STRESS_CAUSES, SC });
 function renderYear() { window.UbiCycles.renderYear($("yr"), ctx()); }
 function renderMonth() { window.UbiCycles.render($("cyc"), ctx()); }
+function renderDoc() { window.UbiInsights.doctor($("doc"), ctx()); }
+
+// ---------- heads-up before likely hard days (insights.js) ----------
+// The card shows on the Day screen. Notifications are optional: this phone
+// subscribes to web push and stores the next alerts in push_subs; the
+// heads-up function in Supabase sends each one on its day (see README).
+let forecast = null, pushMsg = "";
+const VAPID = C.VAPID_PUBLIC_KEY || "";
+const pushable = () => !!(VAPID && sb && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window);
+const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const iOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const pushIsOn = () => { try { return localStorage.getItem("ubi.push") === "1"; } catch (e) { return false; } };
+function pushState() {
+  if (!VAPID || !sb) return { state: "off-unavailable" };
+  if (!pushable()) return { state: iOS() && !standalone() ? "needs-install" : "off-unavailable" };
+  if (Notification.permission === "denied") return { state: "denied" };
+  return { state: pushIsOn() && Notification.permission === "granted" ? "on" : "off", msg: pushMsg };
+}
+function renderHeads() {
+  forecast = window.UbiInsights.forecast(ctx());
+  const open = !!$("heads").querySelector("details[open]");
+  $("heads").innerHTML = window.UbiInsights.headsHTML(forecast, pushState());
+  if (open) $("heads").querySelector("details")?.setAttribute("open", "");
+}
+const b64u = s => { const b = atob((s + "===".slice((s.length + 3) % 4)).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(b, c => c.charCodeAt(0)); };
+async function pushOn() {
+  pushMsg = "";
+  try {
+    if (await Notification.requestPermission() !== "granted") { pushMsg = "Notifications weren't allowed."; renderHeads(); return; }
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(VAPID) });
+    localStorage.setItem("ubi.push", "1"); localStorage.removeItem("ubi.pushSent");
+    await pushSync(sub, true);
+  } catch (e) { pushMsg = "Couldn't turn on notifications: " + String(e.message || e).slice(0, 120); }
+  renderHeads();
+}
+async function pushOff() {
+  pushMsg = "";
+  try {
+    const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+    if (sub) { await sb.from("push_subs").delete().eq("endpoint", sub.endpoint); await sub.unsubscribe(); }
+  } catch (e) { /* turned off on this phone either way */ }
+  try { localStorage.removeItem("ubi.push"); localStorage.removeItem("ubi.pushSent"); } catch (e) { /* ignore */ }
+  renderHeads();
+}
+// Stores this phone's subscription and its upcoming alerts, only when they changed.
+// The first time, it adds a "notifications are on" alert so it's clear they arrive.
+async function pushSync(sub, first) {
+  if (!pushable() || !pushIsOn() || !signedIn || Notification.permission !== "granted") return;
+  try {
+    sub = sub || await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+    if (!sub) { localStorage.removeItem("ubi.push"); renderHeads(); return; }
+    const f = forecast || window.UbiInsights.forecast(ctx()), alerts = f.alerts.slice();
+    if (first) alerts.unshift({ id: "on:" + Date.now(), date: today(), now: true, title: "Heads-up notifications are on",
+      body: "You'll get a note 2 days before likely harder days, and on the first day." });
+    const json = sub.toJSON(), key = JSON.stringify([json.endpoint, f.alerts]);
+    if (!first && key === localStorage.getItem("ubi.pushSent")) return;
+    const { error } = await sb.from("push_subs").upsert({ endpoint: json.endpoint, sub: json, alerts,
+      tz: Intl.DateTimeFormat().resolvedOptions().timeZone, updated_at: new Date().toISOString() });
+    if (error) { pushMsg = "Couldn't save the notification settings: " + String(error.message || error.code).slice(0, 120); renderHeads(); }
+    else { localStorage.setItem("ubi.pushSent", key); if (pushMsg) { pushMsg = ""; renderHeads(); } }
+  } catch (e) { /* try again next time */ }
+}
 
 // ---------- editing & sync ----------
 function change(fn) {
@@ -223,12 +288,16 @@ async function pull() {
   for (const row of data) {
     if (!pending[row.day] && row.data && typeof row.data === "object") entries[row.day] = row.data;
   }
-  cache(); render(); if (view === "month") renderMonth(); if (view === "year") renderYear(); setSync("Synced");
+  cache(); render(); if (view === "month") renderMonth(); if (view === "year") renderYear(); if (view === "doc") renderDoc(); setSync("Synced");
+  pushSync();
   for (const d in pending) flush(d);
 }
 
 document.addEventListener("click", ev => {
   if (view === "year" && window.UbiCycles.yclick(ev, $("yr"), renderYear)) return;
+  if (view === "doc" && window.UbiInsights.dclick(ev, $("doc"), renderDoc)) return;
+  const pb = ev.target.closest("[data-push]");
+  if (pb) { if (pb.dataset.push === "on") pushOn(); else pushOff(); return; }
   if (view === "month") {
     if (window.UbiCycles.click(ev, $("cyc"), renderMonth)) return;
     const row = ev.target.closest("tr[data-goto]");
@@ -266,6 +335,7 @@ $("dpick").onchange = e => { if (e.target.value && e.target.value <= today()) { 
 $("tabDay").onclick = () => setView("day");
 $("tabMonth").onclick = () => setView("month");
 $("tabYear").onclick = () => setView("year");
+$("tabDoc").onclick = () => setView("doc");
 $("medEdit").onclick = () => { editMeds = !editMeds; render(); };
 $("medAdd").onsubmit = ev => {
   ev.preventDefault();

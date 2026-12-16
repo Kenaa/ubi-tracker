@@ -41,7 +41,7 @@ header h1{margin:0;font-size:15px;font-weight:600;opacity:.85;display:flex;justi
 .tabs button[aria-pressed=true]{background:#fff;color:var(--band)}
 
 /* cycle report */
-#monthMain,#yearMain{--cm:light-dark(#ec4647,#eb6263);--cf:light-dark(#257de0,#338ced);--co:light-dark(#008a17,#0aac23);--cl:light-dark(#f2a600,#d28e05);--s1:light-dark(#257de0,#338ced);--s2:light-dark(#f47230,#e76624);--s3:light-dark(#00b894,#00a888);--s4:light-dark(#f2a600,#d28e05);
+#monthMain,#yearMain,#docMain{--cm:light-dark(#ec4647,#eb6263);--cf:light-dark(#257de0,#338ced);--co:light-dark(#008a17,#0aac23);--cl:light-dark(#f2a600,#d28e05);--s1:light-dark(#257de0,#338ced);--s2:light-dark(#f47230,#e76624);--s3:light-dark(#00b894,#00a888);--s4:light-dark(#f2a600,#d28e05);
  --grid:light-dark(#eee6e9,#2e2429);--phM:light-dark(rgba(163,18,58,.10),rgba(232,87,123,.16));--phO:light-dark(rgba(0,0,0,.04),rgba(255,255,255,.05));
  --phL:light-dark(rgba(80,40,60,.09),rgba(255,255,255,.09))}
 .cyhead{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;padding:18px 0 4px;flex-wrap:wrap}
@@ -174,3 +174,27 @@ textarea{min-height:96px;resize:vertical}
 .foot{padding:22px 0 calc(48px + env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;gap:10px}
 .foot button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-weight:600}
 @media (prefers-reduced-motion:no-preference){.scale button,.chips button{transition:background .15s}}
+
+/* heads-up card (Day screen) */
+.heads{margin:16px 0 0;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--bg);font-size:15px}
+.heads p{margin:2px 0 0;color:var(--soft);font-size:14px}
+.heads.soon{background:var(--blush);border-color:color-mix(in srgb,var(--berry) 35%,var(--line))}
+.heads.now{background:color-mix(in srgb,var(--berry) 14%,var(--bg));border-color:var(--berry)}
+.heads.now p,.heads.soon p{color:var(--ink)}
+.heads .pmsg{margin-top:8px}
+.heads .pbtn{min-height:40px;padding:0 14px;border-radius:20px;border:1px solid var(--berry);background:var(--bg);color:var(--berry);font-weight:700}
+.heads button.link{min-height:0;padding:0 4px}
+.heads details.how{border:0;padding:0;margin-top:4px}
+.heads .how summary{min-height:32px;font-size:13px;color:var(--berry)}
+.heads .how p{font-size:13px}
+
+/* doctor report */
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:20px;overflow:hidden}
+.seg button{min-height:40px;padding:0 12px;border:0;background:var(--bg);font-size:14px;font-weight:600}
+.seg button[aria-pressed=true]{background:var(--berry);color:#fff}
+.dochead p{margin:2px 0}
+.dtab tr{cursor:default}
+.dtab td:not(:first-child),.dtab th:not(:first-child){text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.dtab tr.hit td{background:color-mix(in srgb,var(--berry) 10%,transparent);font-weight:600}
+.dtab tr.grp td{font-weight:700;color:var(--berry);padding-top:12px;text-align:left!important}
+@media print{.heads,.seg{display:none!important}.dtab tr{break-inside:avoid}}
