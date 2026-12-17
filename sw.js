@@ -1,7 +1,7 @@
 // App shell cache so the tracker opens offline. Data itself lives in Supabase
 // and in the phone's local storage, never in this cache.
-const CACHE = "ubi-v18";
-const V = "?v=18"; // keep in step with the ?v= on the script and style tags in index.html
+const CACHE = "ubi-v19";
+const V = "?v=19"; // keep in step with the ?v= on the script and style tags in index.html
 const SHELL = ["./", "index.html", "style.css" + V, "app.js" + V, "cycles.js" + V, "insights.js" + V, "config.js" + V, "vendor/supabase-2.118.0.js" + V,
   "manifest.webmanifest", "icons/icon.svg", "icons/icon-180.png", "icons/icon-192.png", "icons/icon-512.png"];
 
