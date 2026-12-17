@@ -22,4 +22,5 @@ create policy "own phones" on public.push_subs for all to authenticated
   using (user_id = auth.uid()) with check (user_id = auth.uid());
 
 grant select, insert, update, delete on public.push_subs to authenticated;
+revoke truncate, references, trigger on public.push_subs from authenticated;
 revoke all on public.push_subs from anon;
