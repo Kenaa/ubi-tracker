@@ -15,7 +15,8 @@ select cron.schedule('heads-up', '*/15 * * * *', $$
     url := (select decrypted_secret from vault.decrypted_secrets where name = 'project_url') || '/functions/v1/heads-up',
     headers := jsonb_build_object('Content-Type', 'application/json',
       'apikey', (select decrypted_secret from vault.decrypted_secrets where name = 'secret_key')),
-    body := '{}'::jsonb
+    body := '{}'::jsonb,
+    timeout_milliseconds := 20000
   );
 $$);
 
