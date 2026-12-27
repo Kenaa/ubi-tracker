@@ -19,6 +19,7 @@ No build step: it is plain HTML, CSS and JavaScript.
    - Turn **off** "Allow new users to sign up". This is what keeps everyone else out.
    - Under Email, turn **off** "Confirm email".
 4. Open **Authentication > Users > Add user > Create new user** once for each person, with their email and a strong password. Tick "Auto confirm user". Every account you add here can see all the entries.
+   Then, for an extra lock, run [`supabase/lock-down.sql`](supabase/lock-down.sql) the same way. It limits the entries to the accounts that exist at that moment, so a stray new account would see nothing.
 5. Open **Project Settings > API** and copy the **Project URL** and the **anon public** key.
 
 ### 2. Fill in `config.js`
@@ -80,6 +81,7 @@ Supabase dashboard > Authentication > Users > the user > Send password recovery,
 | `index.html`, `style.css`, `app.js` | The app |
 | `config.js` | Your Supabase settings |
 | `supabase/schema.sql` | Database table and access rules |
+| `supabase/lock-down.sql` | Optional: limit entries to the listed accounts only |
 | `insights.js` | Heads-up before likely hard days, and the Doctor report |
 | `supabase/push.sql`, `supabase/push-cron.sql`, `supabase/functions/heads-up/` | Optional heads-up notifications (table, schedule, sending function) |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Offline support and home-screen install |
