@@ -71,7 +71,7 @@ header h1{margin:0;font-size:15px;font-weight:600;opacity:.85;display:flex;justi
 .bl{background:var(--berry)}
 .bar b{text-align:right}
 .ct{font-weight:600;font-size:14px;margin:12px 0 2px}
-.chart{width:100%;height:auto;display:block;cursor:crosshair;font-family:inherit}
+.chart{width:100%;height:auto;display:block;cursor:crosshair;font-family:inherit;touch-action:manipulation;-webkit-user-select:none;user-select:none}
 .chart .grid{stroke:var(--grid);stroke-width:1}
 .chart .ax,.chart .phl,.chart .dl{font-size:12px;fill:var(--soft)}
 .chart .dl{fill:var(--ink);font-size:11px}
@@ -80,6 +80,10 @@ header h1{margin:0;font-size:15px;font-weight:600;opacity:.85;display:flex;justi
 .chart .cross{stroke:var(--ink);stroke-width:1;opacity:.5}
 .tip{font-size:13px;color:var(--soft);margin:2px 0 6px;min-height:1.5em}
 .tip b{color:var(--ink)}
+.godate{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;margin-top:6px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--soft);text-align:left}
+.godate i{width:10px;height:10px;border-radius:50%;flex:none}
+.godate b{white-space:nowrap}
+.godate em{margin-left:auto;font-style:normal;font-weight:700;color:var(--berry);white-space:nowrap}
 .lg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;margin:4px 0}
 .lg span{display:inline-flex;align-items:center;gap:6px}
 .lg i{display:inline-block;width:14px;height:3px;border-radius:2px}
