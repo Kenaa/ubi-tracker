@@ -82,12 +82,16 @@ function tagsFor(e, regMeds) {
   if (e.medsTaken?.length) for (const m of regMeds) if (!e.medsTaken.includes(m)) out.push({ k: "missed:" + m, label: "missed " + m.split(" ")[0].toLowerCase() });
   return out;
 }
+// One day's entry with its score and core symptom averages.
+function dayData(d) {
+  const e = ctx.entries[d], s = e && ctx.KEYS.some(k => Number.isFinite(e.r?.[k])) ? ctx.score(e) : null;
+  return { d, e, s, core: CORE.map(([, , keys]) => e ? avgOf(e, keys) : null) };
+}
 function dayRecords(c) {
-  const { entries, addDays, KEYS, score } = ctx, out = [];
+  const out = [];
   for (let i = 0; i < c.days; i++) {
-    const d = addDays(c.start, i), e = entries[d], cd = i + 1;
-    const s = e && KEYS.some(k => Number.isFinite(e.r?.[k])) ? score(e) : null;
-    out.push({ d, cd, ph: phaseAt(c, cd), own: !!loggedPhase(d), e, s, core: CORE.map(([, , keys]) => e ? avgOf(e, keys) : null),
+    const d = ctx.addDays(c.start, i), cd = i + 1;
+    out.push({ ...dayData(d), cd, ph: phaseAt(c, cd), own: !!loggedPhase(d),
       lateLuteal: !c.unknown && cd > c.L - 7, follicular: !c.unknown && !c.partial && cd >= 4 && cd <= 10 && cd <= c.L - 12 });
   }
   return out;
@@ -188,15 +192,18 @@ function findings(win) {
 
 // ---------- charts ----------
 const W = 400, PL = 22, PT = 18;
-// c: the cycle whose phases are shaded. wins: the cycles drawn, as { recs, color }.
+// What a chart's days stand for: how many there are, the phase to shade on each,
+// where today is, and how to name a day.
+const cycleAxis = c => ({ L: c.L, ph: cd => phaseAt(c, cd), today: !c.closed && !c.unknown ? c.days : null, first: "Day 1", by: "cycle day", name: cd => `<b>Day ${cd}</b>` });
+// wins: the cycles (or the month) drawn, as { recs, color }, with recs[0] on the first day.
 // The axis runs to the longest of them, so a longer cycle isn't cut off.
-function chart(id, c, wins, series, { H = 170, PR = 10, endLabels = false, average = false } = {}) {
-  const PB = 22, iw = W - PL - PR, ih = H - PT - PB, L = Math.max(c.L, ...wins.map(w => w.recs.length));
+function chart(id, ax, wins, series, { H = 170, PR = 10, endLabels = false, average = false } = {}) {
+  const PB = 22, iw = W - PL - PR, ih = H - PT - PB, L = Math.max(ax.L, ...wins.map(w => w.recs.length));
   const x = cd => PL + (L > 1 ? (cd - 1) / (L - 1) : 0) * iw, y = v => PT + (6 - v) / 5 * ih;
   let g = "";
   // phase bands
   let run = null; const bands = [];
-  for (let cd = 1; cd <= c.L; cd++) { const p = phaseAt(c, cd); if (!run || run.p !== p) bands.push(run = { p, a: cd, b: cd }); else run.b = cd; }
+  for (let cd = 1; cd <= ax.L; cd++) { const p = ax.ph(cd); if (!run || run.p !== p) bands.push(run = { p, a: cd, b: cd }); else run.b = cd; }
   for (const b of bands) {
     if (b.p === "F" || b.p === "?") continue;
     const x0 = x(b.a) - (b.a > 1 ? iw / (L - 1) / 2 : 0), x1 = x(b.b) + (b.b < L ? iw / (L - 1) / 2 : 0);
@@ -207,12 +214,13 @@ function chart(id, c, wins, series, { H = 170, PR = 10, endLabels = false, avera
     (v % 2 || v === 6 ? `<text class="ax" x="${PL - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>` : "");
   // a label every 7 days, and always one on the last day
   const ticks = [L]; for (let cd = 1; cd <= L - 3; cd += 7) ticks.push(cd);
-  for (const cd of ticks) g += `<text class="ax" x="${x(cd)}" y="${H - 6}" text-anchor="middle">${cd === 1 ? "Day 1" : cd}</text>`;
-  if (!c.closed && !c.unknown) { const tx = x(c.days); g += `<line class="today" x1="${tx}" x2="${tx}" y1="${PT}" y2="${PT + ih}"/>`; }
+  for (const cd of ticks) g += `<text class="ax" x="${x(cd)}" y="${H - 6}" text-anchor="middle">${cd === 1 ? ax.first : cd}</text>`;
+  if (ax.today) { const tx = x(ax.today); g += `<line class="today" x1="${tx}" x2="${tx}" y1="${PT}" y2="${PT + ih}"/>`; }
   const labels = [];
   for (const s of series) {
     let dpath = "", prev = null;
-    for (const [cd, v] of s.pts) { dpath += (prev && cd - prev <= 2 ? "L" : "M") + x(cd).toFixed(1) + " " + y(v).toFixed(1); prev = cd; }
+    // a new stretch starts with a zero-length line, so a day on its own still shows
+    for (const [cd, v] of s.pts) { const at = x(cd).toFixed(1) + " " + y(v).toFixed(1); dpath += (prev && cd - prev <= 2 ? "" : "M" + at) + "L" + at; prev = cd; }
     g += `<path d="${dpath}" fill="none" stroke="${s.color}" stroke-width="${s.w || 2}" stroke-linejoin="round" stroke-linecap="round"/>`;
     if (s.dots) for (const [cd, v] of s.pts) g += `<circle cx="${x(cd)}" cy="${y(v)}" r="3.5" fill="${s.color}" stroke="var(--bg)" stroke-width="2"/>`;
     const last = s.pts.at(-1); if (endLabels && last) labels.push({ y: y(last[1]), x: x(last[0]), t: s.short, c: s.color });
@@ -220,8 +228,8 @@ function chart(id, c, wins, series, { H = 170, PR = 10, endLabels = false, avera
   labels.sort((a, b) => a.y - b.y);
   for (let i = 1; i < labels.length; i++) labels[i].y = Math.max(labels[i].y, labels[i - 1].y + 13);
   for (const l of labels) g += `<text class="dl" x="${W - PR + 6}" y="${Math.min(l.y + 4, H - PB)}">${l.t}</text><line x1="${l.x + 4}" x2="${W - PR + 3}" y1="${l.y}" y2="${l.y}" stroke="${l.c}" stroke-width="1" stroke-dasharray="2 2"/>`;
-  charts[id] = { wins, series, x, y, iw, L, average };
-  return `<svg class="chart" viewBox="0 0 ${W + (endLabels ? 64 : 0)} ${H}" data-chart="${id}" role="img" aria-label="${ctx.esc(series.map(s => s.name).join(", "))} by cycle day">${g}<line class="cross" x1="0" x2="0" y1="${PT}" y2="${PT + ih}" visibility="hidden"/></svg><div class="tip" data-tip="${id}">Tap the chart to see a day. Double-tap to open its log.</div>`;
+  charts[id] = { ax, wins, series, x, y, iw, L, average };
+  return `<svg class="chart" viewBox="0 0 ${W + (endLabels ? 64 : 0)} ${H}" data-chart="${id}" role="img" aria-label="${ctx.esc(series.map(s => s.name).join(", "))} by ${ax.by}">${g}<line class="cross" x1="0" x2="0" y1="${PT}" y2="${PT + ih}" visibility="hidden"/></svg><div class="tip" data-tip="${id}">Tap the chart to see a day. Double-tap to open its log.</div>`;
 }
 const legend = items => `<div class="lg">${items.map(([n, c, dash]) => `<span><i style="background:${c}${dash ? ";height:2px" : ""}"></i>${n}</span>`).join("")}</div>`;
 const COLORS = ["var(--s1)", "var(--s2)", "var(--s3)", "var(--s4)"];
@@ -233,12 +241,12 @@ function coreSeries(recsList) {
     return { name, short, color: COLORS[i], pts: Object.keys(by).map(Number).sort((a, b) => a - b).map(cd => [cd, mean(by[cd])]) };
   });
 }
-// Logged days behind one cycle day: one per cycle, newest first.
+// Logged days behind one point: one per cycle, newest first.
 const daysAt = (ch, cd) => ch.wins.map(w => ({ x: w.recs[cd - 1], color: w.color })).filter(o => o.x?.e);
 function tipHTML(ch, cd) {
   const days = daysAt(ch, cd), rated = days.filter(o => o.x.s != null).length;
   const vals = ch.average ? ch.series.map(s => { const p = s.pts.find(p => p[0] === cd); return p ? `${s.name} ${f1(p[1])}` : null; }).filter(Boolean) : [];
-  return `<b>Day ${cd}</b>${vals.length ? ` · ${rated > 1 ? `average of ${rated} cycles: ` : ""}${vals.join(" · ")}` : days.length ? "" : " · not logged"}` +
+  return `${ch.ax.name(cd)}${vals.length ? ` · ${rated > 1 ? `average of ${rated} cycles: ` : ""}${vals.join(" · ")}` : days.length ? "" : " · not logged"}` +
     days.map(({ x, color }) => `<button type="button" class="godate" data-goto="${x.d}">${color ? `<i style="background:${color}"></i>` : ""}<b>${
       ctx.parse(x.d).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })}</b><span>${x.ph === "?" ? "" : PHASE[x.ph] + " · "}${
       x.s != null ? "score " + f1(x.s) : "not rated"}</span><em>Open log ›</em></button>`).join("");
@@ -256,35 +264,60 @@ function dayAt(ch, cd, py) {
 // ---------- calendar ----------
 // Dot colour = cycle phase. Filled = logged that day, ring = not logged.
 const PH_CLASS = { M: "pm", F: "pf", O: "po", L: "pl", "?": "pu" };
-function calendar(list) {
-  const { entries, today, esc } = ctx, t = today();
+// Every day of a month as a day record. cd is the date (1-31), cyc the cycle day.
+function monthRecords(list, m) {
+  const [Y, M] = m.split("-").map(Number), by = {};
+  for (const c of list) for (const x of dayRecords(c)) if (x.d.startsWith(m)) by[x.d] = { ...x, cyc: c.unknown || c.partial ? null : x.cd };
+  return [...Array(new Date(Y, M, 0).getDate())].map((_, i) => {
+    const d = `${m}-${String(i + 1).padStart(2, "0")}`;
+    return { ...(by[d] || { ...dayData(d), ph: "?" }), cd: i + 1 };
+  });
+}
+// The month shown, shared by the calendar and the by-date chart.
+function monthHead(suffix = "") {
+  const t = ctx.today(), m = calMonth || t.slice(0, 7), minM = (Object.keys(ctx.entries).sort()[0] || t).slice(0, 7);
+  return `<div class="calhead"><h3>${ctx.parse(m + "-01").toLocaleDateString(undefined, { month: "long", year: "numeric" })}${suffix}</h3><div class="cynav">
+    <button type="button" class="nav" data-cal="-1" ${m <= minM ? "disabled" : ""} aria-label="Previous month">‹</button>
+    <button type="button" class="nav" data-cal="1" ${m >= t.slice(0, 7) ? "disabled" : ""} aria-label="Next month">›</button></div></div>`;
+}
+function calendar(recs) {
+  const { today, esc } = ctx, t = today();
   const m = calMonth || t.slice(0, 7), [Y, M] = m.split("-").map(Number);
-  const ph = {};
-  for (const c of list) for (const x of dayRecords(c)) if (+x.d.slice(0, 4) === Y && +x.d.slice(5, 7) === M) ph[x.d] = x;
   const first = new Date(Y, M - 1, 1), days = new Date(Y, M, 0).getDate();
   const lead = (first.getDay() + 6) % 7; // weeks start Monday
   const wd = [...Array(7)].map((_, i) => new Date(2024, 0, 1 + i).toLocaleDateString(undefined, { weekday: "narrow" }));
-  const minM = (Object.keys(entries).sort()[0] || t).slice(0, 7);
   let g = wd.map(w => `<div class="cw">${w}</div>`).join("") + `<div></div>`.repeat(lead);
   for (let i = 1; i <= days; i++) {
-    const d = `${m}-${String(i).padStart(2, "0")}`, e = entries[d], x = ph[d], fut = d > t;
-    const s = x?.s ?? null;
+    const d = `${m}-${String(i).padStart(2, "0")}`, x = recs[i - 1], e = x.e, fut = d > t;
     const per = ["light", "medium", "heavy"].includes(e?.flow), spot = e?.flow === "spotting";
     const lbl = ctx.parse(d).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" }) +
-      (e ? ", logged" : ", not logged") + (per ? ", period" : "") + (x && x.ph !== "?" ? `, ${PHASE[x.ph].toLowerCase()} phase${x.own ? " (logged)" : ""}` : "");
+      (e ? ", logged" : ", not logged") + (per ? ", period" : "") + (x.ph !== "?" ? `, ${PHASE[x.ph].toLowerCase()} phase${x.own ? " (logged)" : ""}` : "");
     g += fut ? `<div class="cd fut"><span>${i}</span></div>`
       : `<button type="button" class="cd ${d === t ? "today" : ""}" data-goto="${d}" aria-label="${esc(lbl)}">
-        <span>${i}</span><span class="dw">${e || (x && x.ph !== "?") ? `<i class="dot ${PH_CLASS[x?.ph || "?"]}${e ? "" : " ring"}${x?.own ? " own" : ""}"></i>` : ""}</span>${spot ? '<b class="per sp"></b>' : ""}</button>`;
+        <span>${i}</span><span class="dw">${e || x.ph !== "?" ? `<i class="dot ${PH_CLASS[x.ph]}${e ? "" : " ring"}${x.own ? " own" : ""}"></i>` : ""}</span>${spot ? '<b class="per sp"></b>' : ""}</button>`;
   }
-  const title = first.toLocaleDateString(undefined, { month: "long", year: "numeric" });
-  return `<section class="rcard cal"><div class="calhead"><h3>${title}</h3><div class="cynav">
-    <button type="button" class="nav" data-cal="-1" ${m <= minM ? "disabled" : ""} aria-label="Previous month">‹</button>
-    <button type="button" class="nav" data-cal="1" ${m >= t.slice(0, 7) ? "disabled" : ""} aria-label="Next month">›</button></div></div>
+  return `<section class="rcard cal">${monthHead()}
     <p class="hint">Dot colour = cycle phase, estimated from period dates unless a phase was logged that day (dot with a centre). Tap a day to open it.</p>
     <div class="calgrid">${g}</div>
     <div class="lg calk">${[["pm", "Period"], ["pf", "Follicular"], ["po", "Ovulation"], ["pl", "Luteal"]].map(([c, l]) => `<span><i class="dot ${c}"></i>${l}</span>`).join("")}</div>
     <div class="lg calk"><span><i class="dot pu"></i>logged</span><span><i class="dot pu ring"></i>not logged</span><span><i class="dot pu own"></i>phase logged</span><span><b class="per sp"></b>spotting</span></div></section>`;
 }
+// ---------- by date ----------
+// The calendar's month as charts: one point per date, straight through a period.
+function byDate(recs) {
+  const t = ctx.today(), esc = ctx.esc, at = recs.findIndex(x => x.d === t) + 1;
+  const short = d => ctx.parse(d).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  const ax = { L: recs.length, ph: i => recs[i - 1].ph, today: at || null, first: esc(short(recs[0].d)), by: "date",
+    name: i => `<b>${esc(short(recs[i - 1].d))}</b>${recs[i - 1].cyc ? ` · cycle day ${recs[i - 1].cyc}` : ""}` };
+  const h = `<section class="rcard">${monthHead(" by date")}`;
+  if (!recs.some(x => x.s != null)) return h + `<p class="soft">No days rated in this month.</p></section>`;
+  return h + `<p class="hint">Every rated day in date order, straight through a new period. Shading shows each day's phase.</p>
+    <p class="ct">Overall DRSP score</p>${chart("ms", ax, [{ recs }], [scoreSeries(recs, "Score", "var(--berry)", 2.5)])}
+    <p class="ct">Core PMDD symptoms</p>${legend(CORE.map((g, i) => [g[0], COLORS[i]]))}
+    ${chart("mc", ax, [{ recs }], coreSeries([recs]), { average: true })}${phaseKey("follicular, or no phase yet")}</section>`;
+}
+const phaseKey = (rest = "follicular") => `<div class="lg phk"><span><i class="swM"></i>Menstrual</span><span><i class="swO"></i>Ovulation</span><span><i class="swL"></i>Luteal</span><span>Unshaded: ${rest}</span></div>`;
+
 // ---------- page ----------
 function render(el, c0) {
   ctx = c0; charts = {};
@@ -309,12 +342,13 @@ function render(el, c0) {
     : `<ul class="finds">${F.map(f => `<li class="${f.note ? "soft" : ""}">${f.tags.length ? `<span class="tags">${tagChips(f.tags)}</span>` : ""}${f.b}</li>`).join("")}</ul>`;
 
   const range = win.length ? `${win.length} cycle${win.length > 1 ? "s" : ""}: ${win.at(-1).title} to ${offset ? win[0].title : "now"}` : "";
+  const month = monthRecords(list, calMonth || ctx.today().slice(0, 7));
   let h = `<div class="cyhead"><div><h2>Cycle report</h2><p class="hint">${esc(range)}</p></div>
     <div class="cynav"><button type="button" class="nav" data-cy="older" ${offset >= maxOff ? "disabled" : ""} aria-label="Older cycles">‹</button>
     <button type="button" class="nav" data-cy="newer" ${offset === 0 ? "disabled" : ""} aria-label="Newer cycles">›</button>
     <button type="button" class="printbtn" data-cy="print">Print / PDF</button>
     <button type="button" class="printbtn" data-cy="save">Save / share</button></div></div>
-    ${calendar(list)}
+    ${calendar(month)}
     <section class="rcard"><h3>Summary</h3>${sumHTML}
     <p class="disc">A summary of Ubi's own daily ratings to help a conversation with a doctor. It is not a diagnosis. Possible causes are associations in the records, not proof.</p></section>`;
 
@@ -331,21 +365,21 @@ function render(el, c0) {
   h += `</section>`;
 
   // charts
-  const phaseKey = `<div class="lg phk"><span><i class="swM"></i>Menstrual</span><span><i class="swO"></i>Ovulation</span><span><i class="swL"></i>Luteal</span><span>Unshaded: follicular</span></div>`;
+  h += byDate(month);
   if (opts.layout === "overlay") {
     const ref = win.find(w => w.c.closed && !w.c.partial) || win[0];
     const refName = esc(ref.title[0].toLowerCase() + ref.title.slice(1)), shade = ref.c.unknown ? "" : `Phases are shaded for the ${refName}${ref.c.closed ? `, which had ${ref.c.L} days` : ""}.`;
     const sc = win.map((w, i) => scoreSeries(w.recs, w.title, COLORS[i], i ? 1.5 : 2.5));
     h += `<section class="rcard"><h3>DRSP score by cycle day</h3><p class="hint">Each line is one cycle. A new period starts a new line, back at day 1. ${shade}</p>
-      ${legend(sc.map(s => [s.name, s.color]))}${chart("ov", ref.c, win.map((w, i) => ({ recs: w.recs, color: COLORS[i] })), sc)}${phaseKey}</section>
+      ${legend(sc.map(s => [s.name, s.color]))}${chart("ov", cycleAxis(ref.c), win.map((w, i) => ({ recs: w.recs, color: COLORS[i] })), sc)}${phaseKey()}</section>
       <section class="rcard"><h3>Core PMDD symptoms</h3><p class="hint">DSM-5 core symptom groups, averaged across these cycles by cycle day. ${shade}</p>
-      ${legend(CORE.map((g, i) => [g[0], COLORS[i]]))}${chart("ovc", ref.c, win, coreSeries(win.map(w => w.recs)), { average: true })}</section>`;
+      ${legend(CORE.map((g, i) => [g[0], COLORS[i]]))}${chart("ovc", cycleAxis(ref.c), win, coreSeries(win.map(w => w.recs)), { average: true })}</section>`;
   } else {
     for (const w of win) {
       h += `<section class="rcard"><h3>${esc(w.title)}</h3><p class="hint">${esc(w.sub)}</p>
-        <p class="ct">Overall DRSP score</p>${chart("s" + w.idx, w.c, [w], [scoreSeries(w.recs, "Score", "var(--berry)", 2.5)], { H: 150 })}
+        <p class="ct">Overall DRSP score</p>${chart("s" + w.idx, cycleAxis(w.c), [w], [scoreSeries(w.recs, "Score", "var(--berry)", 2.5)], { H: 150 })}
         <p class="ct">Core PMDD symptoms</p>${legend(CORE.map((g, i) => [g[0], COLORS[i]]))}
-        ${chart("c" + w.idx, w.c, [w], coreSeries([w.recs]), { H: 150, average: true })}${phaseKey}</section>`;
+        ${chart("c" + w.idx, cycleAxis(w.c), [w], coreSeries([w.recs]), { H: 150, average: true })}${phaseKey()}</section>`;
     }
   }
 
@@ -374,7 +408,11 @@ function click(ev, el, rerender) {
   if (cb) {
     const [y, m] = (calMonth || ctx.today().slice(0, 7)).split("-").map(Number), n = new Date(y, m - 1 + +cb.dataset.cal, 1);
     calMonth = n.getFullYear() + "-" + String(n.getMonth() + 1).padStart(2, "0");
-    rerender(); return true;
+    // Keep the tapped arrow where it is: the months above it differ in height.
+    const nth = [...el.querySelectorAll("[data-cal]")].indexOf(cb), top = cb.getBoundingClientRect().top;
+    rerender();
+    window.scrollBy(0, el.querySelectorAll("[data-cal]")[nth].getBoundingClientRect().top - top);
+    return true;
   }
   const b = ev.target.closest("[data-cy]");
   if (b) {
