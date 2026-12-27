@@ -195,6 +195,8 @@ textarea{min-height:96px;resize:vertical}
 /* doctor report */
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:20px;overflow:hidden}
 .seg button{min-height:40px;padding:0 12px;border:0;background:var(--bg);font-size:14px;font-weight:600}
+.viewseg{display:flex;margin:16px 0 0}
+.viewseg button{flex:1;min-height:44px}
 .seg button[aria-pressed=true]{background:var(--berry);color:#fff}
 .dochead p{margin:2px 0}
 .dtab tr{cursor:default}
