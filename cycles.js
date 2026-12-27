@@ -10,6 +10,8 @@ const HABIT_TAGS = [["drinking", "alcohol"], ["smoking", "smoking"], ["diet", "j
 const DAY = 864e5;
 
 let ctx, opts = { layout: "overlay", summary: "bullets" }, offset = 0, charts = {}, calMonth = null, lastTap = null;
+let chartView = "cycle"; // which charts show: "cycle" or "month", kept on this phone
+try { if (localStorage.getItem("ubi.chartView") === "month") chartView = "month"; } catch (e) { /* storage unavailable */ }
 const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
 const f1 = n => n.toFixed(1);
 const diff = (a, b) => Math.round((ctx.parse(b) - ctx.parse(a)) / DAY);
@@ -197,7 +199,9 @@ const W = 400, PL = 22, PT = 18;
 const cycleAxis = c => ({ L: c.L, ph: cd => phaseAt(c, cd), today: !c.closed && !c.unknown ? c.days : null, first: "Day 1", by: "cycle day", name: cd => `<b>Day ${cd}</b>` });
 // wins: the cycles (or the month) drawn, as { recs, color }, with recs[0] on the first day.
 // The axis runs to the longest of them, so a longer cycle isn't cut off.
-function chart(id, ax, wins, series, { H = 170, PR = 10, endLabels = false, average = false } = {}) {
+// val, valName: the number a line shows for a day. daily: several lines about the
+// same single day, so a tap lists them all instead.
+function chart(id, ax, wins, series, { H = 170, PR = 10, endLabels = false, val = x => x.s, valName = "score", daily = false, tip = "Tap the chart to see a day. Double-tap to open its log." } = {}) {
   const PB = 22, iw = W - PL - PR, ih = H - PT - PB, L = Math.max(ax.L, ...wins.map(w => w.recs.length));
   const x = cd => PL + (L > 1 ? (cd - 1) / (L - 1) : 0) * iw, y = v => PT + (6 - v) / 5 * ih;
   let g = "";
@@ -228,36 +232,28 @@ function chart(id, ax, wins, series, { H = 170, PR = 10, endLabels = false, aver
   labels.sort((a, b) => a.y - b.y);
   for (let i = 1; i < labels.length; i++) labels[i].y = Math.max(labels[i].y, labels[i - 1].y + 13);
   for (const l of labels) g += `<text class="dl" x="${W - PR + 6}" y="${Math.min(l.y + 4, H - PB)}">${l.t}</text><line x1="${l.x + 4}" x2="${W - PR + 3}" y1="${l.y}" y2="${l.y}" stroke="${l.c}" stroke-width="1" stroke-dasharray="2 2"/>`;
-  charts[id] = { ax, wins, series, x, y, iw, L, average };
-  return `<svg class="chart" viewBox="0 0 ${W + (endLabels ? 64 : 0)} ${H}" data-chart="${id}" role="img" aria-label="${ctx.esc(series.map(s => s.name).join(", "))} by ${ax.by}">${g}<line class="cross" x1="0" x2="0" y1="${PT}" y2="${PT + ih}" visibility="hidden"/></svg><div class="tip" data-tip="${id}">Tap the chart to see a day. Double-tap to open its log.</div>`;
+  charts[id] = { ax, wins, series, x, y, iw, L, val, valName, daily };
+  return `<svg class="chart" viewBox="0 0 ${W + (endLabels ? 64 : 0)} ${H}" data-chart="${id}" role="img" aria-label="${ctx.esc(series.map(s => s.name).join(", "))} by ${ax.by}">${g}<line class="cross" x1="0" x2="0" y1="${PT}" y2="${PT + ih}" visibility="hidden"/></svg><div class="tip" data-tip="${id}">${tip}</div>`;
 }
 const legend = items => `<div class="lg">${items.map(([n, c, dash]) => `<span><i style="background:${c}${dash ? ";height:2px" : ""}"></i>${n}</span>`).join("")}</div>`;
 const COLORS = ["var(--s1)", "var(--s2)", "var(--s3)", "var(--s4)"];
-function scoreSeries(recs, name, color, w) { return { name, short: name, color, w, dots: true, pts: recs.filter(x => x.s != null).map(x => [x.cd, x.s]) }; }
-function coreSeries(recsList) {
-  return CORE.map(([name, short], i) => {
-    const by = {};
-    for (const recs of recsList) for (const x of recs) if (x.core[i] != null) (by[x.cd] ||= []).push(x.core[i]);
-    return { name, short, color: COLORS[i], pts: Object.keys(by).map(Number).sort((a, b) => a - b).map(cd => [cd, mean(by[cd])]) };
-  });
-}
+function daySeries(recs, name, color, w, val = x => x.s) { return { name, short: name, color, w, dots: true, pts: recs.filter(x => val(x) != null).map(x => [x.cd, val(x)]) }; }
+const coreSeries = recs => CORE.map(([name, short], i) => ({ name, short, color: COLORS[i], pts: recs.filter(x => x.core[i] != null).map(x => [x.cd, x.core[i]]) }));
 // Logged days behind one point: one per cycle, newest first.
 const daysAt = (ch, cd) => ch.wins.map(w => ({ x: w.recs[cd - 1], color: w.color })).filter(o => o.x?.e);
 function tipHTML(ch, cd) {
-  const days = daysAt(ch, cd), rated = days.filter(o => o.x.s != null).length;
-  const vals = ch.average ? ch.series.map(s => { const p = s.pts.find(p => p[0] === cd); return p ? `${s.name} ${f1(p[1])}` : null; }).filter(Boolean) : [];
-  return `${ch.ax.name(cd)}${vals.length ? ` · ${rated > 1 ? `average of ${rated} cycles: ` : ""}${vals.join(" · ")}` : days.length ? "" : " · not logged"}` +
+  const days = daysAt(ch, cd);
+  const vals = ch.daily ? ch.series.map(s => { const p = s.pts.find(p => p[0] === cd); return p ? `${s.name} ${f1(p[1])}` : null; }).filter(Boolean) : [];
+  return `${ch.ax.name(cd)}${vals.length ? ` · ${vals.join(" · ")}` : days.length ? "" : " · not logged"}` +
     days.map(({ x, color }) => `<button type="button" class="godate" data-goto="${x.d}">${color ? `<i style="background:${color}"></i>` : ""}<b>${
       ctx.parse(x.d).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })}</b><span>${x.ph === "?" ? "" : PHASE[x.ph] + " · "}${
-      x.s != null ? "score " + f1(x.s) : "not rated"}</span><em>Open log ›</em></button>`).join("");
+      ch.val(x) != null ? ch.valName + " " + f1(ch.val(x)) : "not rated"}</span><em>Open log ›</em></button>`).join("");
 }
 // The day a double-tap means: the only logged one, or the dot nearest the finger.
-// On an averaged line several days share one point, so the choice stays with the list.
 function dayAt(ch, cd, py) {
   const days = daysAt(ch, cd);
   if (days.length < 2) return days[0]?.x.d;
-  if (ch.average) return null;
-  const far = o => o.x.s == null ? Infinity : Math.abs(ch.y(o.x.s) - py);
+  const far = o => ch.val(o.x) == null ? Infinity : Math.abs(ch.y(ch.val(o.x)) - py);
   return days.reduce((a, b) => far(b) < far(a) ? b : a).x.d;
 }
 
@@ -312,9 +308,9 @@ function byDate(recs) {
   const h = `<section class="rcard">${monthHead(" by date")}`;
   if (!recs.some(x => x.s != null)) return h + `<p class="soft">No days rated in this month.</p></section>`;
   return h + `<p class="hint">Every rated day in date order, straight through a new period. Shading shows each day's phase.</p>
-    <p class="ct">Overall DRSP score</p>${chart("ms", ax, [{ recs }], [scoreSeries(recs, "Score", "var(--berry)", 2.5)])}
+    <p class="ct">Overall DRSP score</p>${chart("ms", ax, [{ recs }], [daySeries(recs, "Score", "var(--berry)", 2.5)])}
     <p class="ct">Core PMDD symptoms</p>${legend(CORE.map((g, i) => [g[0], COLORS[i]]))}
-    ${chart("mc", ax, [{ recs }], coreSeries([recs]), { average: true })}${phaseKey("follicular, or no phase yet")}</section>`;
+    ${chart("mc", ax, [{ recs }], coreSeries(recs), { daily: true })}${phaseKey("follicular, or no phase yet")}</section>`;
 }
 const phaseKey = (rest = "follicular") => `<div class="lg phk"><span><i class="swM"></i>Menstrual</span><span><i class="swO"></i>Ovulation</span><span><i class="swL"></i>Luteal</span><span>Unshaded: ${rest}</span></div>`;
 
@@ -365,21 +361,25 @@ function render(el, c0) {
   h += `</section>`;
 
   // charts
-  h += byDate(month);
-  if (opts.layout === "overlay") {
+  h += `<div class="seg viewseg" role="group" aria-label="Charts">${[["cycle", "By cycle"], ["month", "By month"]].map(([k, l]) =>
+    `<button type="button" data-view="${k}" aria-pressed="${chartView === k}">${l}</button>`).join("")}</div>`;
+  if (chartView === "month") h += byDate(month);
+  else if (opts.layout === "overlay") {
     const ref = win.find(w => w.c.closed && !w.c.partial) || win[0];
     const refName = esc(ref.title[0].toLowerCase() + ref.title.slice(1)), shade = ref.c.unknown ? "" : `Phases are shaded for the ${refName}${ref.c.closed ? `, which had ${ref.c.L} days` : ""}.`;
-    const sc = win.map((w, i) => scoreSeries(w.recs, w.title, COLORS[i], i ? 1.5 : 2.5));
+    // A cycle keeps its colour on every chart; cycles with nothing rated are left out.
+    const cyc = win.map((w, i) => ({ recs: w.recs, name: w.title, color: COLORS[i], w: i ? 1.5 : 2.5 })).filter(w => w.recs.some(x => x.s != null));
+    const lines = val => cyc.map(w => daySeries(w.recs, w.name, w.color, w.w, val)), key = legend(cyc.map(w => [w.name, w.color]));
     h += `<section class="rcard"><h3>DRSP score by cycle day</h3><p class="hint">Each line is one cycle. A new period starts a new line, back at day 1. ${shade}</p>
-      ${legend(sc.map(s => [s.name, s.color]))}${chart("ov", cycleAxis(ref.c), win.map((w, i) => ({ recs: w.recs, color: COLORS[i] })), sc)}${phaseKey()}</section>
-      <section class="rcard"><h3>Core PMDD symptoms</h3><p class="hint">DSM-5 core symptom groups, averaged across these cycles by cycle day. ${shade}</p>
-      ${legend(CORE.map((g, i) => [g[0], COLORS[i]]))}${chart("ovc", cycleAxis(ref.c), win, coreSeries(win.map(w => w.recs)), { average: true })}</section>`;
+      ${key}${chart("ov", cycleAxis(ref.c), cyc, lines())}${phaseKey()}</section>
+      <section class="rcard"><h3>Core PMDD symptoms by cycle day</h3><p class="hint">One chart for each DSM-5 core symptom group. Each line is one cycle, in the same colours as above. Tap a chart to see a day, double-tap to open its log.</p>
+      ${key}${CORE.map(([name], i) => `<p class="ct">${name}</p>${chart("ovc" + i, cycleAxis(ref.c), cyc, lines(x => x.core[i]), { H: 140, val: x => x.core[i], valName: "rated", tip: "" })}`).join("")}${phaseKey()}</section>`;
   } else {
     for (const w of win) {
       h += `<section class="rcard"><h3>${esc(w.title)}</h3><p class="hint">${esc(w.sub)}</p>
-        <p class="ct">Overall DRSP score</p>${chart("s" + w.idx, cycleAxis(w.c), [w], [scoreSeries(w.recs, "Score", "var(--berry)", 2.5)], { H: 150 })}
+        <p class="ct">Overall DRSP score</p>${chart("s" + w.idx, cycleAxis(w.c), [w], [daySeries(w.recs, "Score", "var(--berry)", 2.5)], { H: 150 })}
         <p class="ct">Core PMDD symptoms</p>${legend(CORE.map((g, i) => [g[0], COLORS[i]]))}
-        ${chart("c" + w.idx, cycleAxis(w.c), [w], coreSeries([w.recs]), { H: 150, average: true })}${phaseKey()}</section>`;
+        ${chart("c" + w.idx, cycleAxis(w.c), [w], coreSeries(w.recs), { H: 150, daily: true })}${phaseKey()}</section>`;
     }
   }
 
@@ -413,6 +413,12 @@ function click(ev, el, rerender) {
     rerender();
     window.scrollBy(0, el.querySelectorAll("[data-cal]")[nth].getBoundingClientRect().top - top);
     return true;
+  }
+  const vb = ev.target.closest("[data-view]");
+  if (vb) {
+    chartView = vb.dataset.view;
+    try { localStorage.setItem("ubi.chartView", chartView); } catch (e) { /* ignore */ }
+    rerender(); return true;
   }
   const b = ev.target.closest("[data-cy]");
   if (b) {
@@ -615,7 +621,7 @@ function printReport(el) {
 function reportHTML(el, title) {
   const css = [...document.styleSheets].map(s => { try { return [...s.cssRules].map(r => r.cssText).join("\n"); } catch (e) { return ""; } }).join("\n");
   const c = el.cloneNode(true);
-  c.querySelectorAll(".cynav,.tip,[data-cal]").forEach(n => n.remove());
+  c.querySelectorAll(".cynav,.seg,.tip,[data-cal]").forEach(n => n.remove());
   c.querySelectorAll("details").forEach(d => { d.open = true; });
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${ctx.esc(title)}</title><style>${css}
