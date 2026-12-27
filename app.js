@@ -192,7 +192,11 @@ function setView(v) {
   if (v === "month") renderMonth(); else if (v === "year") renderYear(); else if (v === "doc") renderDoc(); else render();
   window.scrollTo(0, 0);
 }
-const ctx = () => ({ entries, KEYS, GROUPS, score, addDays, parse, today, esc, STRESS_CAUSES, SC });
+// Jump to a day from a report. Taps right after it are ignored, so a double-tap
+// that runs on can't change a rating on the form that has just opened.
+let openedAt = -1e9;
+function openDay(d) { cur = d; setView("day"); openedAt = performance.now(); }
+const ctx = () => ({ entries, KEYS, GROUPS, score, addDays, parse, today, esc, STRESS_CAUSES, SC, openDay });
 function renderYear() { window.UbiCycles.renderYear($("yr"), ctx()); }
 function renderMonth() { window.UbiCycles.render($("cyc"), ctx()); }
 function renderDoc() { window.UbiInsights.doctor($("doc"), ctx()); }
@@ -294,6 +298,7 @@ async function pull() {
 }
 
 document.addEventListener("click", ev => {
+  if (performance.now() - openedAt < 500) { ev.preventDefault(); return; }
   if (view === "year" && window.UbiCycles.yclick(ev, $("yr"), renderYear)) return;
   if (view === "doc" && window.UbiInsights.dclick(ev, $("doc"), renderDoc)) return;
   const pb = ev.target.closest("[data-push]");
@@ -301,7 +306,7 @@ document.addEventListener("click", ev => {
   if (view === "month") {
     if (window.UbiCycles.click(ev, $("cyc"), renderMonth)) return;
     const row = ev.target.closest("tr[data-goto]");
-    if (row) { cur = row.dataset.goto; setView("day"); return; }
+    if (row) { openDay(row.dataset.goto); return; }
   }
   const b = ev.target.closest("button"); if (!b) return;
   if (b.dataset.v) { const k = b.parentNode.dataset.k, v = +b.dataset.v; change(e => { if (e.r[k] === v) delete e.r[k]; else e.r[k] = v; }); }
@@ -327,7 +332,7 @@ document.addEventListener("click", ev => {
     });
   }
   else if (b.dataset.d) { cur = b.dataset.d; render(); }
-  else if (b.dataset.goto) { cur = b.dataset.goto; setView("day"); }
+  else if (b.dataset.goto) openDay(b.dataset.goto);
 });
 $("prev").onclick = () => { cur = addDays(cur, -1); render(); };
 $("next").onclick = () => { if (cur < today()) { cur = addDays(cur, 1); render(); } };
