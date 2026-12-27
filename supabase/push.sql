@@ -22,4 +22,6 @@ create policy "own phones" on public.push_subs for all to authenticated
   using (user_id = auth.uid()) with check (user_id = auth.uid());
 
 grant select, insert, update, delete on public.push_subs to authenticated;
+-- The heads-up function reads and updates this table with the secret key.
+grant select, insert, update, delete on public.push_subs to service_role;
 revoke all on public.push_subs from anon;
